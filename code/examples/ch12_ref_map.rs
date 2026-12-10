@@ -21,7 +21,7 @@ impl History {
     /// The last entry, if any: `filter_map` gives the guard back on `None`.
     fn last(&self) -> Option<Ref<'_, str>> {
         Ref::filter_map(self.entries.borrow(), |entries| {
-            entries.last().map(|entry| entry.as_str())
+            entries.last().map(String::as_str)
         })
         .ok()
     }
@@ -33,7 +33,7 @@ impl History {
     /// Lends the last entry to `f`; the reference cannot escape the call.
     fn with_last<R>(&self, f: impl FnOnce(Option<&str>) -> R) -> R {
         let entries = self.entries.borrow();
-        f(entries.last().map(|entry| entry.as_str()))
+        f(entries.last().map(String::as_str))
     }
 
     /// Or give up on borrowing: an owned copy has no guard at all.
@@ -50,11 +50,11 @@ fn main() {
 
     // ANCHOR: use
     if let Some(last) = history.last() {
-        println!("last: {}", &*last); // `last` is a `Ref<'_, str>`
+        println!("last: {last}"); // `last` is a `Ref<'_, str>`
     } // the guard is dropped here, so recording below is fine
     history.entries.borrow_mut().push(String::from("save"));
 
-    println!("all: {:?}", &*history.entries());
+    println!("all: {:?}", history.entries());
     let shouting = history.with_last(|last| last.map(str::to_uppercase));
     println!("shouting: {shouting:?}");
     let owned = history.last_owned();

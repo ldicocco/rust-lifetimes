@@ -1,6 +1,7 @@
 // harness: run
 //! A lending iterator whose items borrow the iterator's own buffer: one
-//! `String` is reused for every line, so the loop allocates only once.
+//! `String` is reused for every line, so the loop allocates only when the
+//! buffer has to grow.
 //!
 //! Run with: `cargo run --example ch10_normalized_lines`
 
@@ -13,7 +14,8 @@ pub trait LendingIterator {
 }
 
 // ANCHOR: normalized_lines
-/// The lines of a text, lowercased and with runs of spaces collapsed.
+/// The lines of a text, lowercased, with runs of whitespace collapsed to one
+/// space and leading and trailing whitespace removed.
 pub struct NormalizedLines<'src> {
     lines: std::str::Lines<'src>,
     buffer: String,
@@ -28,7 +30,7 @@ impl<'src> NormalizedLines<'src> {
     }
 }
 
-impl<'src> LendingIterator for NormalizedLines<'src> {
+impl LendingIterator for NormalizedLines<'_> {
     type Item<'a>
         = &'a str
     where

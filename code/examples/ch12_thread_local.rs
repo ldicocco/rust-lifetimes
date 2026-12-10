@@ -31,7 +31,7 @@ fn first_entry() -> Option<String> {
 fn main() {
     // ANCHOR: threads
     log("main: start");
-    DEPTH.set(DEPTH.get() + 1);
+    DEPTH.update(|depth| depth + 1);
     thread::scope(|s| {
         s.spawn(|| {
             log("worker: start");

@@ -336,7 +336,11 @@ let first = &catalog.entries[0].name;
 println!("{first}: {} owners", Arc::strong_count(first)); // entry + index
 
 // No lifetime parameter, and `'static`: the names can go to a thread.
-let names: Vec<Arc<str>> = catalog.entries.iter().map(|e| e.name.clone()).collect();
+let names: Vec<Arc<str>> = catalog
+    .entries
+    .iter()
+    .map(|entry| Arc::clone(&entry.name))
+    .collect();
 let handle = thread::spawn(move || names.join(", "));
 println!("from a thread: {}", handle.join().unwrap());
 
@@ -359,7 +363,7 @@ the index (the strong count is 2). Lookups take a plain `&str`, because
 parameter, and `Arc<str>` is `Send` and `'static`, so names can move to another
 thread. `Rc<str>` is the same idea without the atomic counter, for data that stays
 on one thread (it is not `Send`). Prefer `Arc<str>` to `Arc<String>`: it is one
-allocation instead of two, and the text cannot be changed anyway.
+allocation instead of two, and shared text cannot be changed anyway.
 
 ### Choosing among them
 
@@ -418,7 +422,8 @@ impl<'src> Iterator for Tokenizer<'src> {
             let len = word_end(|c| c.is_ascii_digit());
             (Token::Number(&rest[..len]), len)
         } else if first == '"' {
-            let close = 1 + rest[1..].find('"')?; // an unterminated string ends the input
+            // An unterminated string ends the input (`?` returns `None`).
+            let close = 1 + rest[1..].find('"')?;
             (Token::Str(&rest[1..close]), close + 1)
         } else {
             (Token::Punct(first), first.len_utf8())
@@ -550,10 +555,12 @@ kept 8 tokens, the last is Some(Number("2"))
 
 The tokenizer is unchanged and still allocates nothing; the copies happen only
 for the tokens that are kept, at the point where they are kept. The method is
-called `into_owned`, after `Cow::into_owned`. It cannot be called `to_owned`:
-`Token` derives `Clone`, so it already has a `to_owned` method (from the blanket
-`ToOwned` implementation for `Clone` types), and that one returns another
-`Token<'src>`.
+called `into_owned`, after `Cow::into_owned`. It should not be called
+`to_owned`: `Token` derives `Clone`, so it already has a `to_owned` method (from
+the blanket `ToOwned` implementation for `Clone` types), and that one returns
+another `Token<'src>`. An inherent `to_owned` would compile, but then
+`token.to_owned()` would return an `OwnedToken` when `token` is a `Token`, and a
+`Token` when it is a `&Token`.
 
 Two other designs are worth knowing. A token can hold `Cow<'src, str>` fields, so
 that one type covers both cases and the owned version is `Token<'static>`
@@ -604,9 +611,9 @@ pub fn first_field(line: &str, sep: char) -> &str {
 
 ```text
 error[E0515]: cannot return value referencing local variable `sep`
-  --> compile_fail/ch14_one_lifetime.rs:42:5
+  --> compile_fail/ch14_one_lifetime.rs:37:5
    |
-42 |     Fields::new(line, &sep).next().unwrap_or("")
+37 |     Fields::new(line, &sep).next().unwrap_or("")
    |     ^^^^^^^^^^^^^^^^^^----^^^^^^^^^^^^^^^^^^^^^^
    |     |                 |
    |     |                 `sep` is borrowed here
@@ -616,8 +623,8 @@ error[E0515]: cannot return value referencing local variable `sep`
 "`sep` is borrowed here", and the value returned is "referencing data owned by
 the current function". The field returned is a slice of `line`, which outlives the
 call, but the type does not say so. With a single parameter, `'a` had to be short
-enough for *both* arguments, so it ended when the local `sep` is dropped, and the
-item type `&'a str` inherited that limit. The struct forgot which of its two
+enough for *both* arguments, so it could last no longer than the local `sep`, and
+the item type `&'a str` inherited that limit. The struct forgot which of its two
 borrows the results come from.
 
 Giving each borrow its own parameter keeps that information
@@ -645,17 +652,12 @@ impl<'line> Iterator for Fields<'line, '_> {
     type Item = &'line str; // fields borrow from the line only
 
     fn next(&mut self) -> Option<&'line str> {
-        let rest = self.rest?;
-        match rest.find(self.sep) {
-            Some(i) => {
-                self.rest = Some(&rest[i + self.sep.len()..]);
-                Some(&rest[..i])
-            }
-            None => {
-                self.rest = None;
-                Some(rest)
-            }
-        }
+        let rest = self.rest.take()?;
+        let Some((field, tail)) = rest.split_once(self.sep) else {
+            return Some(rest); // the last field
+        };
+        self.rest = Some(tail);
+        Some(field)
     }
 }
 ```
@@ -708,7 +710,7 @@ structs, traits and anything public deserve names.
 ## The `&'a mut T<'a>` antipattern: borrowed forever
 
 Chapter 2 introduced this trap, Chapter 3 met it as the consequence of a tempting
-elision rule ("make every lifetime the same"), and Chapter 4 explained the
+elision rule ("the same lifetime everywhere"), and Chapter 4 explained the
 invariance behind it. Here it is as an API design mistake, because that is where
 it usually appears: in a method that seemed to need it. The program
 `code/compile_fail/ch14_borrowed_forever.rs` collects the distinct words of a
@@ -716,20 +718,18 @@ text:
 
 ```rust
 pub struct WordSet<'text> {
-    words: Vec<&'text str>,
+    words: BTreeSet<&'text str>,
 }
 
 impl<'text> WordSet<'text> {
     pub fn new() -> Self {
-        WordSet { words: Vec::new() }
+        WordSet {
+            words: BTreeSet::new(),
+        }
     }
 
     pub fn add_all(&'text mut self, text: &'text str) {
-        for word in text.split_whitespace() {
-            if !self.words.contains(&word) {
-                self.words.push(word);
-            }
-        }
+        self.words.extend(text.split_whitespace());
     }
 
     pub fn len(&self) -> usize {
@@ -760,11 +760,11 @@ error[E0502]: cannot borrow `set` as immutable because it is also borrowed as mu
    |     mutable borrow later used here
 ```
 
-The labels contain the hallmark of this antipattern. "Mutable borrow occurs here"
-points at `add_all`, and at the very next use of `set`, the compiler reports both
-"immutable borrow occurs here" and "mutable borrow later used here", on the same
-expression. The mutable borrow taken by `add_all` is still alive at every later
-use of `set`, so *any* later use conflicts with it.
+The labels contain the hallmark of this antipattern. The call to `add_all` is
+labeled "mutable borrow occurs here", and at the very next use of `set`, the
+compiler reports both "immutable borrow occurs here" and "mutable borrow later
+used here", on the same expression. The mutable borrow taken by `add_all` is
+still alive at every later use of `set`, so *any* later use conflicts with it.
 
 Why? `add_all` takes `&'text mut WordSet<'text>`: the borrow of the set and the
 words inside it have the same lifetime. `WordSet<'text>` sits behind `&mut`, where
@@ -781,20 +781,18 @@ its own, anonymous lifetime:
 
 ```rust
 struct WordSet<'text> {
-    words: Vec<&'text str>,
+    words: BTreeSet<&'text str>,
 }
 
 impl<'text> WordSet<'text> {
     fn new() -> Self {
-        WordSet { words: Vec::new() }
+        WordSet {
+            words: BTreeSet::new(),
+        }
     }
 
     fn add_all(&mut self, text: &'text str) {
-        for word in text.split_whitespace() {
-            if !self.words.contains(&word) {
-                self.words.push(word);
-            }
-        }
+        self.words.extend(text.split_whitespace());
     }
 
     fn len(&self) -> usize {
@@ -814,7 +812,7 @@ println!("{} distinct words: {:?}", set.len(), set.words);
 
 ```text
 4 distinct words
-5 distinct words: ["the", "cat", "saw", "dog", "end"]
+5 distinct words: {"cat", "dog", "end", "saw", "the"}
 ```
 
 Now each call borrows the set only for the call, and the set can be used and
@@ -895,7 +893,7 @@ let mut words: Vec<&str> = Vec::new();
         collector.push(word);
     }
 } // the borrow `'out` ends here; `'text` goes on
-words.sort(); // `words` is ours again: we can mutate it
+words.sort_unstable(); // `words` is ours again: we can mutate it
 words.dedup();
 println!("{} distinct words: {words:?}", words.len());
 ```
@@ -967,10 +965,11 @@ error[E0521]: borrowed data escapes outside of closure
 
 E0521 again, this time "borrowed data escapes outside of closure". "`line` is
 only valid in the closure body": as far as the closure knows, the borrow could
-end as soon as the call returns. "`line` escapes the closure body
-here": pushing it into `kept`, which lives outside the closure. The notes explain
-why the compiler cannot simply pick a longer lifetime: `kept` is reached through a
-mutable reference, and `Vec<&str>` is invariant behind it (Chapter 4).
+end as soon as the call returns. "`line` escapes the closure body here": pushing
+it into `kept`, which lives outside the closure. The notes explain why the
+compiler cannot simply shorten the lifetime of the strings in `kept` to fit
+`line`: the closure reaches `kept` through a mutable reference, and `Vec<&str>`
+is invariant behind it (Chapter 4).
 
 If the API wants callers to be able to keep the lines, it must promise that the
 lines come from `text`, and say so in the signature:
@@ -1015,9 +1014,12 @@ long-lived registry. For a dispatcher that is used within one function, a lifeti
 parameter lets the callbacks borrow local variables:
 
 ```rust
-/// Stores callbacks that may borrow anything that outlives `'a`.
+/// A stored callback that may borrow anything that outlives `'a`.
+type Handler<'a> = Box<dyn FnMut(&str) + 'a>;
+
+/// Stores callbacks and calls each of them on every line it is given.
 struct Dispatcher<'a> {
-    handlers: Vec<Box<dyn FnMut(&str) + 'a>>,
+    handlers: Vec<Handler<'a>>,
 }
 
 impl<'a> Dispatcher<'a> {
@@ -1210,7 +1212,7 @@ let mut reader = Reader {
     lines: doc.lines(),
     line_no: 0,
 };
-while let Some(line) = reader.lines.next() {
+for line in &mut reader.lines {
     reader.line_no += 1;
     println!("{}: {line}", reader.line_no);
 }
@@ -1244,6 +1246,15 @@ struct ParseError<'src> {
     line: &'src str,
 }
 
+impl fmt::Display for ParseError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { line_no, line } = self;
+        write!(f, "line {line_no}: not a `key = value` line: {line:?}")
+    }
+}
+
+impl Error for ParseError<'_> {}
+
 /// Parses `key = value` lines; the pairs and the error borrow from `src`.
 fn parse(src: &str) -> Result<Vec<(&str, &str)>, ParseError<'_>> {
     let mut pairs = Vec::new();
@@ -1262,13 +1273,14 @@ fn parse(src: &str) -> Result<Vec<(&str, &str)>, ParseError<'_>> {
 }
 ```
 
-For a caller that owns the input, `ParseError<'src>` is fine: it is cheap, and
-the caller can print the line. But errors travel. They are returned up the stack,
-converted by `?`, boxed into `Box<dyn Error>`, logged later, sent to other
-threads. Each of those trips makes a borrowed error harder to use. The first
-problem appears as soon as a function creates its own input. In
-`code/compile_fail/ch14_error_borrows_local.rs`, `load` reads the text and then
-parses it:
+For a caller that owns the input, `ParseError<'src>` is fine: it is cheap, it
+implements `Display` and `Error` like any public error type should (the lifetime
+parameter does not prevent that), and the caller can print it. But errors
+travel. They are returned up the stack, converted by `?`, boxed into
+`Box<dyn Error>`, logged later, sent to other threads. Each of those trips makes
+a borrowed error harder to use. The first problem appears as soon as a function
+creates its own input. In `code/compile_fail/ch14_error_borrows_local.rs`, `load`
+reads the text and then parses it:
 
 ```rust
 pub fn load(name: &str) -> Result<usize, ParseError<'_>> {
@@ -1302,15 +1314,19 @@ The fix is an owned error at the boundary where the input is created:
 /// `Box<dyn Error>` (which means `Box<dyn Error + 'static>`).
 #[derive(Debug)]
 struct ConfigError {
-    source_name: String,
+    file: String,
     line_no: usize,
     line: String,
 }
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (name, line_no, line) = (&self.source_name, self.line_no, &self.line);
-        write!(f, "{name}:{line_no}: not a `key = value` line: {line:?}")
+        let Self {
+            file,
+            line_no,
+            line,
+        } = self;
+        write!(f, "{file}:{line_no}: not a `key = value` line: {line:?}")
     }
 }
 
@@ -1322,7 +1338,7 @@ impl Error for ConfigError {}
 fn load(name: &str) -> Result<Vec<(String, String)>, ConfigError> {
     let text = read_source(name);
     let pairs = parse(&text).map_err(|e| ConfigError {
-        source_name: name.to_owned(),
+        file: name.to_owned(),
         line_no: e.line_no,
         line: e.line.to_owned(),
     })?;
@@ -1337,7 +1353,7 @@ fn load(name: &str) -> Result<Vec<(String, String)>, ConfigError> {
 // The caller owns the input: a borrowed error is fine here.
 let input = String::from("a = 1\nb 2");
 if let Err(e) = parse(&input) {
-    println!("line {}: {:?}", e.line_no, e.line);
+    println!("{e}");
 }
 
 println!("{:?}", load("good.conf"));
@@ -1346,7 +1362,7 @@ println!("{error}");
 ```
 
 ```text
-line 2: "b 2"
+line 2: not a `key = value` line: "b 2"
 Ok([("name", "indexer"), ("workers", "4")])
 bad.conf:2: not a `key = value` line: "workers 4"
 ```
@@ -1372,6 +1388,7 @@ The simplest style takes the builder by value and returns it:
 
 ```rust
 /// Each method takes the builder by value and returns it.
+#[must_use = "builder methods return the updated builder"]
 struct RequestBuilder {
     request: Request,
 }
@@ -1413,7 +1430,10 @@ println!(
 ```
 
 There are no borrows here at all: each call consumes the builder and returns it,
-so it can be chained, stored in a variable, and continued later.
+so it can be chained, stored in a variable, and continued later. Because every
+method returns the builder, the type carries `#[must_use]`: a statement such as
+`builder.timeout_ms(500);` on its own would drop the configured builder, and the
+attribute turns that mistake into a compiler warning.
 
 The other style, used by `std::process::Command` (whose `arg`, `env` and
 `current_dir` take `&mut self` and return `&mut Command`), borrows the builder:
@@ -1936,7 +1956,8 @@ lives.
    *Hint:* the first signature allows it, because the callback accepts a borrow
    of any lifetime, including a borrow of a local buffer. The second promised
    `&'text str`, and a borrow of the buffer is not one: the compiler rejects
-   `f(&buffer)` (E0597, "`buffer` does not live long enough").
+   `f(&buffer)` (E0597, "`buffer` does not live long enough"), and also the
+   clearing and refilling of the buffer for the next line (E0502).
 
 4. Give `WordSet` from `ch14_borrowed_forever_fixed.rs` a field
    `counts: BTreeMap<&'text str, usize>` and a method

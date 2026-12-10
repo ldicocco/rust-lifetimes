@@ -16,6 +16,15 @@ struct ParseError<'src> {
     line: &'src str,
 }
 
+impl fmt::Display for ParseError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { line_no, line } = self;
+        write!(f, "line {line_no}: not a `key = value` line: {line:?}")
+    }
+}
+
+impl Error for ParseError<'_> {}
+
 /// Parses `key = value` lines; the pairs and the error borrow from `src`.
 fn parse(src: &str) -> Result<Vec<(&str, &str)>, ParseError<'_>> {
     let mut pairs = Vec::new();
@@ -39,15 +48,19 @@ fn parse(src: &str) -> Result<Vec<(&str, &str)>, ParseError<'_>> {
 /// `Box<dyn Error>` (which means `Box<dyn Error + 'static>`).
 #[derive(Debug)]
 struct ConfigError {
-    source_name: String,
+    file: String,
     line_no: usize,
     line: String,
 }
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (name, line_no, line) = (&self.source_name, self.line_no, &self.line);
-        write!(f, "{name}:{line_no}: not a `key = value` line: {line:?}")
+        let Self {
+            file,
+            line_no,
+            line,
+        } = self;
+        write!(f, "{file}:{line_no}: not a `key = value` line: {line:?}")
     }
 }
 
@@ -67,7 +80,7 @@ fn read_source(name: &str) -> String {
 fn load(name: &str) -> Result<Vec<(String, String)>, ConfigError> {
     let text = read_source(name);
     let pairs = parse(&text).map_err(|e| ConfigError {
-        source_name: name.to_owned(),
+        file: name.to_owned(),
         line_no: e.line_no,
         line: e.line.to_owned(),
     })?;
@@ -83,7 +96,7 @@ fn main() {
     // The caller owns the input: a borrowed error is fine here.
     let input = String::from("a = 1\nb 2");
     if let Err(e) = parse(&input) {
-        println!("line {}: {:?}", e.line_no, e.line);
+        println!("{e}");
     }
 
     println!("{:?}", load("good.conf"));

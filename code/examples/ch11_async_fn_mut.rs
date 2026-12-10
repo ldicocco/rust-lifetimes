@@ -4,7 +4,6 @@
 //!
 //! Run with: `cargo run --example ch11_async_fn_mut`
 
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 

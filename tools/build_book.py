@@ -5,8 +5,9 @@ Sub-commands
     check [FILES...]   validate includes, anchors and image links (default: all of book/src)
     md                 expand includes -> book/chapters/NN-slug.md (numbered titles)
     diagrams           render book/diagrams/*.dot -> book/images/*.svg
-    pdf [--only SLUG]  per-chapter PDFs + the full book PDF (pandoc -> Typst)
-    all                diagrams + md + pdf
+    pdf                the full book PDF, book/Rust-Lifetimes.pdf (pandoc -> Typst)
+    pdf --only N...    instead, the PDFs of single chapters (`7`, `B`) in book/chapters/
+    all                diagrams + md + readme + the book PDF
     readme             refresh the table of contents in README.md
 
 Markdown sources live in book/src and use mdBook-style includes:
@@ -14,7 +15,10 @@ Markdown sources live in book/src and use mdBook-style includes:
     {{#include ../../code/output/ch05_x.txt}}
     {{#include ../../code/compile_fail/ch05_y.stderr}}
     {{#include ../../code/examples/ch05_x.rs:10:20}}
-Anchors are delimited by `// ANCHOR: name` / `// ANCHOR_END: name` lines.
+Anchors are delimited by `// ANCHOR: name` / `// ANCHOR_END: name` lines. Line
+selectors follow mdBook (`:N` is line N, `:N:` from line N, `::M` up to line M),
+except that a range that does not fit in the file is an error: the snapshots are
+generated, and a stale range would silently show the wrong lines.
 """
 
 from __future__ import annotations
@@ -50,8 +54,8 @@ FORBIDDEN_TEX = {
     "\\inferrule": "\\dfrac{premises}{conclusion}\\;\\textsf{Name}",
     "\\atop": "\\dfrac or a sequent written on one line",
 }
-# Characters the PDF fonts cannot render (none at the moment: the code font
-# falls back to New Computer Modern Math for symbols such as Mathlib's identity).
+# Characters the PDF fonts cannot render, with what to write instead (none at
+# the moment: the code font falls back to New Computer Modern Math for symbols).
 FORBIDDEN_CHARS: dict[str, str] = {}
 
 
@@ -118,15 +122,16 @@ def extract(path: Path, selector: str | None) -> str:
     if not path.exists():
         raise IncludeError(f"included file not found: {path}")
     lines = path.read_text().splitlines()
-    if selector is None:
+    if not selector:
         body = lines
-    elif re.fullmatch(r"\d*:\d*", selector):
-        a, b = selector.split(":")
-        start = int(a) - 1 if a else 0
-        end = int(b) if b else len(lines)
-        body = lines[start:end]
-    elif re.fullmatch(r"\d+", selector):
-        body = lines[int(selector) - 1:]
+    elif re.fullmatch(r"\d*(:\d*)?", selector):
+        first, colon, last = selector.partition(":")
+        start = int(first) if first else 1
+        end = (int(last) if last else len(lines)) if colon else start
+        if not 1 <= start <= end <= len(lines):
+            raise IncludeError(f"line range '{selector}' does not fit in {path.name} "
+                               f"({len(lines)} lines)")
+        body = lines[start - 1:end]
     else:
         body, inside, found = [], False, False
         for ln in lines:
@@ -165,15 +170,13 @@ def expand_includes(md_path: Path, text: str) -> str:
 
 
 def normalize_fences(text: str) -> str:
-    """`rust,ignore` / `rust,no_run` -> `rust`; `wesl` -> `wgsl` (for highlighters)."""
+    """`rust,ignore` / `rust,no_run` -> `rust`; shell dialects -> `sh` (for highlighters)."""
     out = []
     for ln in text.splitlines():
         m = FENCE_RE.match(ln)
         if m and m.group(3).strip():
             info = m.group(3).strip()
             lang = info.split(",")[0].split()[0]
-            if lang == "wesl":
-                lang = "wgsl"
             if lang in ("console", "shell", "bash", "zsh"):
                 lang = "sh"
             ln = f"{m.group(1)}{m.group(2)}{lang}"
@@ -247,10 +250,9 @@ def strip_code(text: str) -> str:
 
 def cmd_check(files: list[str]) -> int:
     paths = [Path(f).resolve() for f in files] if files else sorted(SRC.glob("*.md"))
+    paths = [p for p in paths if p.name != "SUMMARY.md" and not p.name.startswith("part-")]
     errors: list[str] = []
     for p in paths:
-        if p.name in ("SUMMARY.md",) or p.name.startswith("part-"):
-            continue
         errors += check_file(p)
     for e in errors:
         print("error:", e)
@@ -305,11 +307,11 @@ def cmd_md() -> int:
 # diagrams
 # --------------------------------------------------------------------------------------
 
-# Diagram labels are rendered with one font that has Latin, Greek and the math
-# symbols the book uses (⊢ ⊗ ⊸ ⟶ ≅ λ τ ...). The PDF's SVG renderer picks a single
-# font per label and falls back to an empty-box font when a glyph is missing, so a
-# font with partial coverage (Helvetica) would ruin any label with a symbol in it.
-# The sources keep `fontname="Helvetica"`; the substitution happens here.
+# Diagram labels are rendered with one font that has Latin text and the symbols
+# the diagrams use (→ ≥ ⊇ ∀ …). The PDF's SVG renderer picks a single font per
+# label and falls back to an empty-box font when a glyph is missing, so a font
+# with partial coverage (Helvetica) would ruin any label with a symbol in it. The
+# sources keep `fontname="Helvetica"`; the substitution happens here.
 DIAGRAM_FONT = "STIX Two Math"
 
 
@@ -351,17 +353,14 @@ def cmd_readme() -> int:
     for e in read_summary():
         if e.kind == "part":
             lines.append(f"\n**{e.title}**\n")
-            lines.append("| | Chapter | Markdown | PDF |")
-            lines.append("|---|---|---|---|")
+            lines.append("| | Chapter |")
+            lines.append("|---|---|")
             continue
-        name = Path(e.file).stem
-        md = f"book/chapters/{name}.md"
-        pdf = f"book/chapters/{name}.pdf"
-        label = {"chapter": e.label, "appendix": e.label}.get(e.kind, "")
+        md = f"book/chapters/{Path(e.file).stem}.md"
         if e.kind == "preface":
-            lines.append(f"[{e.title}]({md}) ([PDF]({pdf}))\n")
+            lines.append(f"[{e.title}]({md})\n")
             continue
-        lines.append(f"| {label} | {e.title} | [md]({md}) | [pdf]({pdf}) |")
+        lines.append(f"| {e.label} | [{e.title}]({md}) |")
     block = README_START + "\n" + "\n".join(lines).strip("\n") + "\n" + README_END
     text = readme.read_text()
     a, b = text.index(README_START), text.index(README_END) + len(README_END)
@@ -382,8 +381,9 @@ def main() -> int:
     sub.add_parser("md")
     sub.add_parser("diagrams")
     p = sub.add_parser("pdf")
-    p.add_argument("--only", help="build only the chapter whose file name starts with this")
-    p.add_argument("--no-book", action="store_true", help="skip the full-book PDF")
+    p.add_argument("--only", nargs="+", metavar="CHAPTER",
+                   help="instead of the book, build the PDF of each chapter given: a "
+                        "chapter number (7), an appendix letter (B) or a file name prefix")
     sub.add_parser("all")
     sub.add_parser("readme")
     a = ap.parse_args()
@@ -405,8 +405,8 @@ def main() -> int:
             cmd_diagrams()
             cmd_md()
             cmd_readme()
-            return pdf_build.build(read_summary(), only=None, book=True)
-        return pdf_build.build(read_summary(), only=a.only, book=not a.no_book)
+            return pdf_build.build(read_summary())
+        return pdf_build.build(read_summary(), only=a.only)
     return 1
 
 

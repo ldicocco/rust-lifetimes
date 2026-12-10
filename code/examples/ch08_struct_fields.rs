@@ -57,10 +57,10 @@ fn describe(item: &Labeled<'_, dyn Shape>) -> String {
 
 fn main() {
     // ANCHOR: main_filter
-    let stop_words = vec!["the".to_string(), "a".to_string()];
+    let stop_words = ["the", "a"];
     let min_len = 3;
     let filter = Filter::new()
-        .rule(|w| !stop_words.iter().any(|s| s == w)) // borrows `stop_words`
+        .rule(|w| !stop_words.contains(&w)) // borrows `stop_words`
         .rule(|w| w.len() >= min_len); // borrows `min_len`
     let text = "the parser reads a token stream";
     let kept: Vec<&str> = text.split(' ').filter(|w| filter.accepts(w)).collect();

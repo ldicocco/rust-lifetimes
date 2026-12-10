@@ -19,8 +19,8 @@ have no name in the source, such as the lifetime of an elided `&str` parameter.
 
 **`'static`** — the region that contains every point of the program. `&'static T`
 is a reference to data that lives until the program ends; the bound `T: 'static`
-says that `T` contains no borrow that can expire, which every owned type
-satisfies. (Chapter 7)
+says that `T` contains no borrow that can expire: `String` and `Vec<i32>` satisfy
+it, `Vec<&'a str>` does not. (Chapter 7)
 
 **`for<'a>`** — a binder: "for all `'a`". In a bound, it makes the bound
 higher-ranked. (Chapter 9)
@@ -35,13 +35,13 @@ included, that an `impl Trait` type may capture. Stable since Rust 1.82.
 
 ## A–D
 
-**Argument-position `impl Trait` (APIT)** — `fn f(x: impl Trait)`, an anonymous
-type parameter. It cannot be named, so it cannot be listed in `use<..>`.
-(Chapter 8)
-
 **Aliasing XOR mutation** — the rule behind borrow conflicts: at every point, a
 value may have any number of shared borrows or exactly one mutable borrow, but not
 both. (Chapter 1)
+
+**Argument-position `impl Trait` (APIT)** — `fn f(x: impl Trait)`, an anonymous
+type parameter. It cannot be named, so it cannot be listed in `use<..>`.
+(Chapter 8)
 
 **`AsyncFn`, `AsyncFnMut`, `AsyncFnOnce`** — the traits of async callables
 (Rust 1.85). Unlike `F: Fn(&T) -> Fut`, a bound `F: AsyncFn(&T) -> U` lets the
@@ -50,10 +50,6 @@ returned future borrow the argument. (Chapters 9 and 11)
 **Borrow** — the creation of a reference to a place: shared (`&x`) or mutable
 (`&mut x`). The borrow is *live* while the reference, or anything derived from it,
 may still be used. (Chapter 1)
-
-**Borrowing view** — an associated type with a lifetime, such as
-`type View<'a> where Self: 'a`, that some implementations fill with a borrow and
-others with an owned value. (Chapter 10)
 
 **Borrow checker** — the part of the compiler that checks, function by function,
 that no borrow outlives its value and that no live borrow conflicts with another
@@ -64,6 +60,10 @@ of the borrowed value's own contents, `&'a mut T<'a>`: because `&mut` is
 invariant, the borrow must last as long as the value, which can never be used
 again. (Chapters 2, 3, 4 and 14)
 
+**Borrowing view** — an associated type with a lifetime, such as
+`type View<'a> where Self: 'a`, that some implementations fill with a borrow and
+others with an owned value. (Chapter 10)
+
 **Closure-scoped borrow** — an API that lends a reference to a callback instead
 of returning it (`LocalKey::with`, `thread::scope`), so that the reference cannot
 escape the call. (Chapters 7 and 12)
@@ -71,9 +71,9 @@ escape the call. (Chapters 7 and 12)
 **Conflict** — an access (a borrow, read, write, assignment, move or drop) that is
 incompatible with a live borrow of the same place. (Chapter 1)
 
-**Constant promotion** — taking `&` of a constant expression with no destructor
-and no interior mutability (`&42`, `&[1, 2, 3]`) stores the value in static memory
-and gives a `&'static` reference. (Chapter 7)
+**Constant promotion** — taking `&` of a constant expression that calls no
+function and has no destructor and no interior mutability (`&42`, `&[1, 2, 3]`)
+stores the value in static memory and gives a `&'static` reference. (Chapter 7)
 
 **Contract** — the signature of a function, seen as a promise: the body is checked
 against it, and callers are checked against it and nothing else. (Chapter 1)
@@ -110,9 +110,10 @@ clause or bound, or only in the return type. Function items are not
 higher-ranked over early-bound lifetimes. (Chapter 9)
 
 **Elision** — the fixed, syntactic rewrite that fills in the lifetimes you leave
-out of a signature: a fresh lifetime for each elided input; the input's lifetime
-for the outputs when exactly one parameter has exactly one lifetime; otherwise the
-lifetime of the `self` reference. It never looks at the body. (Chapter 3)
+out of a signature: a fresh lifetime for each elided input; for the outputs, the
+lifetime of the `self` reference if there is one, otherwise the lifetime of the
+only parameter that mentions lifetimes, if it mentions exactly one. It never looks
+at the body. (Chapter 3)
 
 **Erasure** — lifetimes are removed before code generation; they have no run-time
 representation and cannot be inspected by a running program. (Chapter 1)
@@ -149,11 +150,6 @@ picks the lifetime it needs. `Fn(&str) -> usize` is already one. (Chapter 9)
 **Higher-ranked type** — a type that binds its own lifetimes, such as the
 function pointer type `for<'a> fn(&'a str) -> &'a str`. It is a subtype of each
 of its instances. (Chapters 4 and 9)
-
-**`#[may_dangle]`** — an unstable, `unsafe` promise on a `Drop` impl that the
-destructor does not use values of a type parameter, which relaxes the drop check;
-used by `Box`, `Vec` and `HashMap`. Also called the *drop check eyepatch*.
-(Chapter 13)
 
 **Implied bound** — an outlives relation that follows from the types in a
 signature and need not be written: `&'a T` implies `T: 'a`, and
@@ -194,11 +190,12 @@ time to silence errors, so that nobody designed the relationships between them.
 **Live** — a borrow is live at a point if the reference, or anything derived from
 it, may be used later along some path from that point. (Chapter 1)
 
-## N–R
+## M–R
 
-**Non-lexical lifetimes (NLL)** — the borrow checker introduced with the 2018
-edition (Rust 1.31): a borrow's region is computed from the uses of the
-reference, not from the blocks of the source text. (Chapters 1 and 5)
+**`#[may_dangle]`** — an unstable, `unsafe` promise on a `Drop` impl that the
+destructor does not use values of a type parameter, which relaxes the drop check;
+used by `Box`, `Vec` and `HashMap`. Also called the *drop check eyepatch*.
+(Chapter 13)
 
 **Miri** — an interpreter for Rust's intermediate representation, run on nightly
 Rust, that detects many kinds of undefined behavior in `unsafe` code. (Chapter 13)
@@ -207,35 +204,36 @@ Rust, that detects many kinds of undefined behavior in `unsafe` code. (Chapter 1
 returning a borrow on one path and mutating the borrowed value on another. Polonius
 accepts it. (Chapter 5)
 
+**Non-lexical lifetimes (NLL)** — the borrow checker introduced with the 2018
+edition (Rust 1.31): a borrow's region is computed from the uses of the
+reference, not from the blocks of the source text. (Chapters 1 and 5)
+
 **Opaque type** — the type behind `impl Trait` in return position: callers know
 only the traits it implements and the generic parameters it captures. (Chapter 8)
 
 **Outlives** — see `'a: 'b` and `T: 'a`.
-
-**`Pin` / `Unpin`** — `Pin<P>` promises that the value behind the pointer `P`
-will not move again, which self-referential futures need; `Unpin` marks types
-for which moving after pinning is harmless. (Chapter 11)
-
-**`PhantomData<T>`** — a zero-sized marker field that makes a type behave as if it
-contained a `T`: it uses an otherwise unused lifetime or type parameter and
-determines the type's variance in it. (Chapters 4 and 13)
-
-**Polonius** — the location-sensitive reformulation of the borrow checker that
-accepts programs such as NLL problem case #3. On by default in nightly Rust
-("Polonius Alpha") since August 2026; check its current status. (Chapter 5)
 
 **Over-capturing** — an `impl Trait` return type that captures a lifetime its
 hidden type never uses, which keeps the corresponding argument borrowed for as
 long as the result lives; the edition 2024 default can cause it, and `use<..>`
 fixes it. (Chapter 8)
 
+**`PhantomData<T>`** — a zero-sized marker field that makes a type behave as if it
+contained a `T`: it uses an otherwise unused lifetime or type parameter and
+determines the type's variance in it. (Chapters 4 and 13)
+
+**`Pin` / `Unpin`** — `Pin<P>` promises that the value behind the pointer `P`
+will not move again, which self-referential futures need; `Unpin` marks types
+for which moving after pinning is harmless. (Chapter 11)
+
+**Polonius** — the location-sensitive reformulation of the borrow checker that
+accepts programs such as NLL problem case #3. On by default in nightly Rust
+("Polonius Alpha") since August 2026; check its current status. (Chapter 5)
+
 **Precise capturing** — see `use<..>`.
 
 **Raw pointer** — `*const T` or `*mut T`: a pointer with no lifetime and no
 borrow checking; dereferencing it is `unsafe`. (Chapter 13)
-
-**Return type notation** — the unstable syntax `T::method(..): Send` for bounding
-the future returned by a trait's `async fn`. (Chapter 11)
 
 **Reborrow** — a new reference to the place an existing reference points to
 (`&mut *r`, or implicitly at a call), with a region that may be shorter. While a
@@ -253,12 +251,10 @@ opaque type. In edition 2024 it captures every generic parameter in scope,
 lifetimes included, unless `use<..>` says otherwise. In traits it is called
 RPITIT, and it captures every parameter in all editions. (Chapter 8)
 
-## S–Z
+**Return type notation** — the unstable syntax `T::method(..): Send` for bounding
+the future returned by a trait's `async fn`. (Chapter 11)
 
-**Self-referential value** — a value that holds a reference to its own data,
-such as a future that keeps a reference to one of its locals across an `.await`.
-Safe Rust cannot build or move one without `Pin`; ordinary code stores indices
-instead. (Chapters 11 and 13)
+## S–Z
 
 **Scope of a value** — from the creation of a value until it is dropped or moved
 away. A borrow's region must fit inside it. (Chapter 1)
@@ -273,6 +269,11 @@ before `scope` returns and may therefore borrow from the enclosing function.
 
 **Scrutinee** — the expression a `match`, `if let` or `while let` examines.
 Temporaries created in it can live longer than you expect. (Chapters 5 and 12)
+
+**Self-referential value** — a value that holds a reference to its own data,
+such as a future that keeps a reference to one of its locals across an `.await`.
+Safe Rust cannot build or move one without `Pin`; ordinary code stores indices
+instead. (Chapters 11 and 13)
 
 **Soundness** — a safe API is sound if no safe code can use it to cause
 undefined behavior, whatever the arguments. (Chapter 13)
@@ -311,12 +312,12 @@ pointer to a dynamically sized type, such as `Box<Circle>` to `Box<dyn Shape>` o
 `&[T; N]` to `&[T]`. When the target is a trait object, the object's lifetime bound
 must be satisfied by the concrete type. (Chapter 8)
 
+**Variance** — how subtyping between lifetimes (or types) passes through a type
+constructor: covariant, contravariant or invariant. (Chapter 4)
+
 **Waker** — the handle a pending future uses to ask to be polled again;
 `Waker::noop()` (Rust 1.85) does nothing and is enough for the book's minimal
 `block_on`. (Chapters 9 and 11)
-
-**Variance** — how subtyping between lifetimes (or types) passes through a type
-constructor: covariant, contravariant or invariant. (Chapter 4)
 
 **Well-formed type** — a type whose implied requirements hold: `&'a T` is
 well-formed only if `T: 'a`. The compiler assumes that the types in a signature

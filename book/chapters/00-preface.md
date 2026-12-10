@@ -44,8 +44,9 @@ mechanically:
 - **"This is rejected."** The program is in `code/compile_fail/`. It must fail
   with the error codes or messages it declares, and the diagnostics shown in the
   book are the compiler's own output, captured verbatim. Nothing in a diagnostic
-  is retyped or edited, with two exceptions: the trailing "aborting due to ..."
-  lines are removed, and paths into your local copy of the standard library are
+  is retyped or edited, with two exceptions: the closing summary lines
+  ("aborting due to ...", "For more information about this error ...") are
+  removed, and paths into your local copy of the standard library are
   written in the machine-independent form `/rustc/<commit>/library/...` that rustc
   uses when that copy is not installed.
 

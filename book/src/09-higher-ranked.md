@@ -9,10 +9,11 @@ fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
 
 the caller decides what `'a` is: at each call site the compiler picks the region
 that makes that call work, and the body of `longest` has to be correct for
-whichever region the caller picked. That arrangement is perfect for functions that receive borrowed
-data. It breaks down the moment a function needs to *hand out* a borrow of its
-own: a buffer it allocated, a value it owns, a line it is reading. No caller can
-name a lifetime that exists only inside someone else's body.
+whichever region the caller picked. That arrangement is perfect for functions
+that receive borrowed data. It breaks down the moment a function needs to *hand
+out* a borrow of its own: a buffer it allocated, a value it owns, a line it is
+reading. No caller can name a lifetime that exists only inside someone else's
+body.
 
 Callbacks are where this shows up first. A function that reads lines and passes
 each one to a closure needs the closure to accept a borrow that the function
@@ -30,20 +31,21 @@ otherwise look like they were written in a different language: "implementation
 of `Fn` is not general enough", "one type is more general than the other".
 
 **In this chapter you will learn:**
+
 - why a lifetime parameter can never be the lifetime of a borrow of a local
   variable, and how `for<'a>` moves the choice of lifetime from the caller to the
-  callee
-- where the compiler already writes `for<'a>` for you
-- the three situations in which you must write it yourself: relationships that
-  `Fn` sugar cannot express, bounds on borrowed types, and traits with a lifetime
-  parameter (the `Deserialize<'de>` pattern)
+  callee;
+- where the compiler already writes `for<'a>` for you, and the three situations
+  in which you must write it yourself: relationships that `Fn` sugar cannot
+  express, bounds on borrowed types, and traits with a lifetime parameter (the
+  `Deserialize<'de>` pattern);
 - why higher-ranked types are "more general", and how to read the errors that
-  say so
-- why closures that return references misbehave, and three ways to fix them
-- how `AsyncFn` (Rust 1.85) solves async callbacks that borrow their argument
+  say so;
+- why closures that return references misbehave, and four ways to fix them;
+- how `AsyncFn` (Rust 1.85) solves async callbacks that borrow their argument;
 - what early-bound and late-bound lifetimes are, and why a redundant bound can
-  break a call
-- the current limits of `for<..>` on stable Rust
+  break a call;
+- the current limits of `for<..>` on stable Rust.
 
 ## Who picks the lifetime?
 
@@ -313,7 +315,7 @@ a practical rule:
 ### When a trait has a lifetime parameter
 
 Some traits are parameterized by a lifetime because their methods produce values
-that may borrow from an input. Here is a small one, modelled on the most famous
+that may borrow from an input. Here is a small one, modeled on the most famous
 example of the pattern, serde's `Deserialize<'de>`
 (`code/examples/ch09_trait_param.rs`):
 
@@ -430,8 +432,8 @@ higher-ranked (`for<'a> fn(&'a _) -> _`), the one you have fixes the lifetime
 
 The same mismatch appears with closures, with a twist: whether a closure's
 signature is higher-ranked depends on how its parameter types were inferred. In
-this program, the closure's parameter has no annotation, and its first use fixes
-the parameter type (`code/compile_fail/ch09_not_general_closure.rs`):
+this program, the closure is stored in a variable, and its parameter has no
+annotation (`code/compile_fail/ch09_not_general_closure.rs`):
 
 ```rust
 {{#include ../../code/compile_fail/ch09_not_general_closure.rs:caller}}
@@ -444,14 +446,15 @@ copy is:
 {{#include ../../code/compile_fail/ch09_not_general_closure.stderr:1:12}}
 ```
 
-The first call, `count("literal")`, made the parameter type `&'2 str` for one
-specific lifetime `'2` (the closure now has "signature `fn(&'2 str) -> usize`").
-When the closure is later passed to `call_on_local`, whose bound is
-`Fn(&str) -> usize`, which is `for<'1> Fn(&'1 str) -> usize`, it is not general
-enough. A closure gets a higher-ranked signature when, *at the point where it is
-written*, either its parameters are annotated with reference types or it is
-checked against an expected `Fn` bound. The compiler's help suggests the first:
-write `|s: &str|`.
+With nothing to go on where the closure is written, the compiler infers the
+parameter type from the body: `str::len(s)` makes it `&'2 str`, a reference with
+one specific lifetime `'2` that is still to be inferred, not a reference of any
+lifetime (the closure has "signature `fn(&'2 str) -> usize`"). When the closure
+is later passed to `call_on_local`, whose bound is `Fn(&str) -> usize`, which is
+`for<'1> Fn(&'1 str) -> usize`, it is not general enough. A closure gets a
+higher-ranked signature when, *at the point where it is written*, either its
+parameters are annotated with reference types or it is checked against an
+expected `Fn` bound. The compiler's help suggests the first: write `|s: &str|`.
 
 > [!NOTE]
 > "implementation of `Fn` is not general enough" and "one type is more general
@@ -509,16 +512,17 @@ There are four reliable fixes (`code/examples/ch09_closure_fixes.rs`):
    each call, so `first_word` already has the signature you want.
 4. **Give the binding a function pointer type**, if the closure captures
    nothing. Elision works in function pointer types as in signatures, so
-   `fn(&str) -> &str` is the higher-ranked `for<'a> fn(&'a str) -> &'a str`,
-   and the closure is checked against it when it is coerced. A closure that
-   captures a variable cannot become a function pointer; use one of the first
-   two fixes for it.
+   `fn(&str) -> &str` is the higher-ranked `for<'a> fn(&'a str) -> &'a str`.
+   As in fix 1, the closure is written where that type is expected, so it gets
+   the higher-ranked signature, and it is then coerced to the pointer. A
+   closure that captures a variable cannot become a function pointer; use one
+   of the first two fixes for it.
 
 Rust has a syntax that would say this directly, a binder on the closure itself:
 `for<'a> |s: &'a str| -> &'a str { ... }` (RFC 3216, "closure lifetime binder").
 As of Rust 1.100 it is unstable (tracking issue
 https://github.com/rust-lang/rust/issues/97362); you will see the error it
-produces on stable at the end of this chapter.
+produces on stable in *The limits of `for<..>`* below.
 
 ## Async callbacks that borrow
 
@@ -669,7 +673,7 @@ instead", points to a stable way to get the same signature: give the binding a
 function pointer type with a binder, `let closure: for<...> fn(...) -> ...`.
 That is fix 4 of *Closures that return references*, and like that fix it works
 only for a closure that captures nothing. With elision you can usually leave
-the `for<..>` out.
+the `for<..>` out, as fix 4 does.
 
 The last row has a consequence that you will meet in Chapter 10. A binder ranges
 over *all* lifetimes, including lifetimes much longer than the types involved,
@@ -687,9 +691,10 @@ full and two ways around it.
 | "`x` does not live long enough ... argument requires that `x` is borrowed for `'a`", where `'a` is a lifetime parameter of the function | A caller-chosen lifetime is being used for a borrow the function creates | Make the bound higher-ranked (`for<'a>`, or the elided `Fn(&T)` form) |
 | "implementation of `Trait` is not general enough ... for any lifetime `'1` ... for some specific lifetime `'2`" | Something implements the trait for one lifetime; the bound needs all of them | Annotate closure parameters; remove early-binding bounds; use an owning type for `for<'de>`-style bounds |
 | E0308 "one type is more general than the other" | A type with a fixed lifetime where a higher-ranked type is required (fn pointers, or a `Fut` parameter for an async callback) | Use the higher-ranked type; for async callbacks use `AsyncFn` |
-| "lifetime may not live long enough ... returning this value requires that `'1` must outlive `'2`" inside a closure | A stored closure returns a reference to its argument | Pass the closure to a bound, use an identity helper, or use a `fn` |
+| "lifetime may not live long enough ... returning this value requires that `'1` must outlive `'2`" inside a closure | A stored closure returns a reference to its argument | Pass the closure to a bound, use an identity helper, use a `fn`, or give the binding a `fn` pointer type |
 | E0106 in an `Fn(..)` bound | Elision inside the sugar failed | Write the binder and say which input the output borrows from |
-| E0582, E0316, E0794, E0658 | The limits in the previous section | See the table above |
+| E0794 | A turbofish names a late-bound lifetime | Remove the lifetime arguments |
+| E0582, E0316, E0658 | The limits in the previous section | See the table above |
 
 ## Common confusions
 
@@ -725,7 +730,8 @@ full and two ways around it.
   the other" both mean "you passed something less general than required".
 - Closures get higher-ranked argument types from annotations or from an expected
   bound, but a stored closure cannot return a reference tied to its argument; pass
-  it to a bound, use an identity helper, or use a `fn`.
+  it to a bound, use an identity helper, use a `fn`, or, if it captures nothing,
+  give the binding a `fn` pointer type.
 - `AsyncFn` (Rust 1.85) expresses async callbacks whose futures borrow their
   arguments, which `F: Fn(&T) -> Fut` cannot.
 - Lifetimes that appear in bounds are early-bound and make a function item less

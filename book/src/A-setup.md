@@ -136,6 +136,14 @@ If a program that should fail now compiles, the language has changed. The most
 likely candidate is the example of Chapter 5 that today's borrow checker rejects
 and Polonius accepts (see the next section).
 
+An older compiler needs one more option. `code/Cargo.toml` declares
+`rust-version = "1.100"`, so Cargo refuses to build the examples with anything
+older; `--ignore-rust-version` tells the script to build them anyway:
+
+```sh
+RUSTUP_TOOLCHAIN=1.99.0 python3 tools/run_examples.py --codes-only --ignore-rust-version
+```
+
 ## Nightly-only experiments
 
 A few places in the book mention features that are only available on the nightly
@@ -163,13 +171,14 @@ them).
 
 ## Building the book
 
-You do not need to build the book to use it, but if you want to rebuild the PDFs
+You do not need to build the book to use it, but if you want to rebuild the PDF
 after changing an example, the repository's README lists the requirements
 (Python 3.11, pandoc 3, Typst and Graphviz) and the commands. The short version:
 
 ```sh
-python3 tools/build_book.py check   # includes, anchors and image links
-python3 tools/build_book.py all     # diagrams, per-chapter Markdown and PDFs, the book PDF
+python3 tools/build_book.py check        # includes, anchors and image links
+python3 tools/build_book.py all          # diagrams, per-chapter Markdown, the book PDF
+python3 tools/build_book.py pdf --only 9 # a PDF of Chapter 9 alone, in book/chapters/
 ```
 
 ## Summary
@@ -181,4 +190,5 @@ python3 tools/build_book.py all     # diagrams, per-chapter Markdown and PDFs, t
   `rustc --edition 2024 --crate-type lib --emit=metadata -A warnings <file>`.
 - `python3 tools/run_examples.py` verifies every program, output and diagnostic;
   `--only`, `--bless` and `--codes-only` select, update and relax the checks.
-- `RUSTUP_TOOLCHAIN=<toolchain>` runs the verification with another compiler.
+- `RUSTUP_TOOLCHAIN=<toolchain>` runs the verification with another compiler
+  (add `--ignore-rust-version` for one older than 1.100).

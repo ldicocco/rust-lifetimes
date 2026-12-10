@@ -60,15 +60,19 @@ What the compiler puts in place of `'_` depends on where it appears:
 "A fresh lifetime parameter" is rule 1 of elision (Chapter 3): every elided
 lifetime in the parameters becomes a distinct lifetime parameter of the
 function, chosen by the caller. "The lifetime elision picks" is rules 2 and 3: if
-exactly one parameter carries a lifetime, or if there is a `&self` or
-`&mut self`, that lifetime is used for every elided lifetime in the output. A
-`'_` in the output takes part in those rules exactly like the missing lifetime of
-an `&`. When the rules have no answer, `'_` has none either, and the error is
-E0106, as we will see.
+exactly one parameter mentions lifetimes and it mentions only one, or if there is
+a `&self` or `&mut self`, that lifetime is used for every elided lifetime in the
+output. A `'_` in the output takes part in those rules exactly like the missing
+lifetime of an `&`. When the rules have no answer, `'_` has none either, and the
+error is E0106, as we will see.
 
 The table also has holes. `'_` is not allowed in struct fields, in bounds and
 `where` clauses, in the associated types of an `impl`, or inside an `impl Trait`
 in argument position. The section *What `'_` cannot do* below shows the errors.
+One exception cuts across all of these: inside `Fn(..)` sugar and function
+pointer types, such as `F: Fn(&'_ str) -> usize` or a field of type
+`fn(&'_ str)`, elision has rules of its own, and `'_` follows them. Chapter 9
+explains what they mean.
 
 ### Two `'_` are never the same lifetime
 
@@ -155,9 +159,9 @@ The second function of the file mixes the named and the elided kinds:
 ```
 
 By rule 2 of elision, the output is the lifetime of `text`, which the signature
-calls `'a`; leaving it out of the return type hides that fact one line away from
-where it was named. The help writes `&'a str`. The corrected signatures are in
-`code/examples/ch06_hidden_lifetimes.rs`:
+calls `'a`; leaving the name out of the return type hides that fact in the very
+signature that named it. The help writes `&'a str`. The corrected signatures are
+in `code/examples/ch06_hidden_lifetimes.rs`:
 
 ```rust
 {{#include ../../code/examples/ch06_hidden_lifetimes.rs:words}}
@@ -202,10 +206,10 @@ belongs to the lint group `rust_2018_idioms`. The program
 ```
 
 The message is "hidden lifetime parameters in types are deprecated", and the
-label "expected lifetime parameter" points between `Formatter` and its missing
-`<'_>`. The help, "indicate the anonymous lifetime", writes it. The second error
-shows that the lint also looks inside function bodies: the guard's type in the
-`let` hides the lifetime of its borrow of `log`.
+label "expected lifetime parameter" marks the path `fmt::Formatter`, whose
+lifetime argument is missing. The help, "indicate the anonymous lifetime", writes
+it. The second error shows that the lint also looks inside function bodies: the
+guard's type in the `let` hides the lifetime of its borrow of `log`.
 
 To enable the lint for a whole crate, add `#![warn(elided_lifetimes_in_paths)]`
 (or `#![warn(rust_2018_idioms)]`) at the top of `lib.rs` or `main.rs`, or put it
@@ -295,7 +299,7 @@ like the one of Chapter 2:
 E0261, "use of undeclared lifetime name", says that `'src` is a name nobody
 declared: the struct's definition declares a `'src`, but that name is local to the
 struct definition, and the `impl` declared its own lifetime anonymously. Both
-suggestions make the error go away, and both are traps. Each introduces a *new*
+suggestions make this error go away, and both are traps. Each introduces a *new*
 lifetime called `'src`, on the method or on the `impl`, that has nothing to do
 with the parser's lifetime. Following the second suggestion literally gives
 `code/compile_fail/ch06_impl_unrelated.rs`:
@@ -310,11 +314,11 @@ with the parser's lifetime. Following the second suggestion literally gives
 
 Now the signature is valid and the body is wrong. The label "has type
 `&Parser<'1>`" shows that the compiler calls the anonymous lifetime of the
-header `'1`, and the message says that the method promised data with lifetime
-`'src` while returning data with lifetime `'1`. Nothing relates the two. (The
-first suggestion fails in the same way: a `'src` declared on the method is chosen
-by each caller of `rest`.) The fix is to give the lifetime its name where it is
-introduced, in the header: `impl<'src> Parser<'src>`, as `Words` does above.
+header `'1`, and the label under the body says that the method promised data
+with lifetime `'src` while returning data with lifetime `'1`. Nothing relates the
+two. (The first suggestion fails in the same way: a `'src` declared on the method
+is chosen by each caller of `rest`.) The fix is to give the lifetime its name where
+it is introduced, in the header: `impl<'src> Parser<'src>`, as `Words` does above.
 
 Associated types follow the same rule. An associated type is not a function
 signature, so there is no elision for it, and `'_` is rejected outright
@@ -358,8 +362,8 @@ borrowed argument (`code/compile_fail/ch06_dyn_static.rs`):
 
 Read the labels from the top. The compiler calls the lifetime of `prefix` `'1`.
 The closure captures `prefix` (a `&'1 str`), so the boxed closure contains a
-borrow with lifetime `'1`. "Returning this value requires that `'1` must outlive
-`'static`" is the hidden default at work: the return type is really
+borrow with lifetime `'1`. The label "returning this value requires that `'1`
+must outlive `'static`" is the hidden default at work: the return type is really
 `Box<dyn Fn(&str) -> String + 'static>`. The help gives the fix and names the
 job: "to declare that the trait object captures data from argument `prefix`, you
 can add an explicit `'_` lifetime bound". In a return type, `+ '_` is the
@@ -431,11 +435,12 @@ trait objects of every lifetime. The output of the example:
 {{#include ../../code/output/ch06_dyn_borrow.txt}}
 ```
 
-Return-position `impl Trait` used to need `+ '_` for the same reason, and code
-written for edition 2021 is full of `-> impl Iterator<Item = char> + '_`. In
-edition 2024 it is rarely needed, because the rules for what an `impl Trait`
-captures changed; Chapter 8 explains them, together with the `use<..>` syntax
-that replaced most uses of `+ '_` on `impl Trait`.
+Return-position `impl Trait` used to need `+ '_` as well, to let the returned
+value borrow an argument, and code written for edition 2021 is full of
+`-> impl Iterator<Item = char> + '_`. In edition 2024 it is rarely needed,
+because the rules for what an `impl Trait` captures changed; Chapter 8 explains
+them, together with the `use<..>` syntax that replaced most uses of `+ '_` on
+`impl Trait`.
 
 ## `'_` inside function bodies
 
@@ -451,8 +456,8 @@ signatures, to make a hidden lifetime parameter visible:
 
 The guard borrows `log`, and `MutexGuard<'_, Vec<String>>` says so. As the second
 error of `ch06_hidden_param.rs` showed, `elided_lifetimes_in_paths` asks for the
-`'_` here too. For plain references, `&str` and `&'_ str` mean the same in a body
-as they do in a signature, so there is no reason to write `'_` after an `&`.
+`'_` here too. For plain references, `&str` and `&'_ str` are interchangeable in a
+body, as they are in a signature, so there is no reason to write `'_` after `&`.
 
 ## What `'_` cannot do
 
@@ -574,7 +579,7 @@ function body does it mean "infer".
 different lifetime, as `remember` showed. Equality needs a name.
 
 **"`'_` is a short lifetime."** It is whatever the rules make it. If
-`make_prefixer` is called with a string literal, the `'_` of its result is
+`make_prefixer` is called with a string literal, the `'_` of its result can be
 `'static`.
 
 **"`Box<dyn Trait + '_>` in a parameter is the same as `Box<dyn Trait>`."** No:
@@ -613,7 +618,8 @@ not show, and showing it is the purpose of a signature.
   inherent `impl` apply to trait objects of every lifetime.
 - `'_` never resolves an ambiguous signature and never consults the body. It is
   not allowed in fields, bounds, `where` clauses, the associated types of an
-  `impl`, or argument-position `impl Trait`.
+  `impl`, or argument-position `impl Trait`, except inside `Fn(..)` sugar and
+  function pointer types.
 
 ## Exercises
 

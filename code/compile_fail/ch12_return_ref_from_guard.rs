@@ -11,7 +11,7 @@ pub struct History {
 // ANCHOR: last
 impl History {
     pub fn last(&self) -> Option<&str> {
-        self.entries.borrow().last().map(|entry| entry.as_str())
+        self.entries.borrow().last().map(String::as_str)
     }
 }
 // ANCHOR_END: last

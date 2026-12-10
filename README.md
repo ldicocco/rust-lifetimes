@@ -20,60 +20,62 @@ their output is compared with the book; programs that the book says are rejected
 are compiled, and their diagnostics are compared, verbatim, with the book.
 
 - **Read the whole book:** [`book/Rust-Lifetimes.pdf`](book/Rust-Lifetimes.pdf)
-- **Read chapter by chapter:** Markdown and PDF for every chapter in [`book/chapters/`](book/chapters/)
+- **Read chapter by chapter:** Markdown for every chapter in [`book/chapters/`](book/chapters/)
 - **Run the code:** a Cargo workspace in [`code/`](code/)
 
 ## Contents
 
 <!-- toc:start -->
-[Preface](book/chapters/00-preface.md) ([PDF](book/chapters/00-preface.pdf))
+[Preface](book/chapters/00-preface.md)
 
 
 **Part I — The Model**
 
-| | Chapter | Markdown | PDF |
-|---|---|---|---|
-| 1 | Regions, Not Durations | [md](book/chapters/01-regions.md) | [pdf](book/chapters/01-regions.pdf) |
-| 2 | Whose Borrow Is It? Lifetimes in Types and Methods | [md](book/chapters/02-whose-borrow.md) | [pdf](book/chapters/02-whose-borrow.pdf) |
-| 3 | Lifetime Elision | [md](book/chapters/03-elision.md) | [pdf](book/chapters/03-elision.pdf) |
-| 4 | Subtyping and Variance | [md](book/chapters/04-variance.md) | [pdf](book/chapters/04-variance.pdf) |
-| 5 | Borrows in Practice: Reborrows, Temporaries and the Limits of NLL | [md](book/chapters/05-borrows-in-practice.md) | [pdf](book/chapters/05-borrows-in-practice.pdf) |
+| | Chapter |
+|---|---|
+| 1 | [Regions, Not Durations](book/chapters/01-regions.md) |
+| 2 | [Whose Borrow Is It? Lifetimes in Types and Methods](book/chapters/02-whose-borrow.md) |
+| 3 | [Lifetime Elision](book/chapters/03-elision.md) |
+| 4 | [Subtyping and Variance](book/chapters/04-variance.md) |
+| 5 | [Borrows in Practice: Reborrows, Temporaries and the Limits of NLL](book/chapters/05-borrows-in-practice.md) |
 
 **Part II — Lifetimes in Signatures**
 
-| | Chapter | Markdown | PDF |
-|---|---|---|---|
-| 6 | The Anonymous Lifetime '_ | [md](book/chapters/06-anonymous-lifetime.md) | [pdf](book/chapters/06-anonymous-lifetime.pdf) |
-| 7 | The 'static Lifetime | [md](book/chapters/07-static.md) | [pdf](book/chapters/07-static.pdf) |
-| 8 | Trait Objects, impl Trait and Captured Lifetimes | [md](book/chapters/08-trait-objects-impl-trait.md) | [pdf](book/chapters/08-trait-objects-impl-trait.pdf) |
-| 9 | Higher-Ranked Trait Bounds | [md](book/chapters/09-higher-ranked.md) | [pdf](book/chapters/09-higher-ranked.pdf) |
+| | Chapter |
+|---|---|
+| 6 | [The Anonymous Lifetime '_](book/chapters/06-anonymous-lifetime.md) |
+| 7 | [The 'static Lifetime](book/chapters/07-static.md) |
+| 8 | [Trait Objects, impl Trait and Captured Lifetimes](book/chapters/08-trait-objects-impl-trait.md) |
+| 9 | [Higher-Ranked Trait Bounds](book/chapters/09-higher-ranked.md) |
 
 **Part III — Going Further**
 
-| | Chapter | Markdown | PDF |
-|---|---|---|---|
-| 10 | Generic Associated Types and Lending Iterators | [md](book/chapters/10-gats.md) | [pdf](book/chapters/10-gats.pdf) |
-| 11 | Lifetimes in Async Code | [md](book/chapters/11-async.md) | [pdf](book/chapters/11-async.pdf) |
-| 12 | Interior Mutability, Guards and Lifetimes | [md](book/chapters/12-interior-mutability.md) | [pdf](book/chapters/12-interior-mutability.pdf) |
-| 13 | Lifetimes and unsafe Code | [md](book/chapters/13-unsafe.md) | [pdf](book/chapters/13-unsafe.pdf) |
-| 14 | Designing APIs with Lifetimes | [md](book/chapters/14-api-design.md) | [pdf](book/chapters/14-api-design.pdf) |
+| | Chapter |
+|---|---|
+| 10 | [Generic Associated Types and Lending Iterators](book/chapters/10-gats.md) |
+| 11 | [Lifetimes in Async Code](book/chapters/11-async.md) |
+| 12 | [Interior Mutability, Guards and Lifetimes](book/chapters/12-interior-mutability.md) |
+| 13 | [Lifetimes and unsafe Code](book/chapters/13-unsafe.md) |
+| 14 | [Designing APIs with Lifetimes](book/chapters/14-api-design.md) |
 
 **Appendices**
 
-| | Chapter | Markdown | PDF |
-|---|---|---|---|
-| A | Setting Up and Verifying the Examples | [md](book/chapters/A-setup.md) | [pdf](book/chapters/A-setup.pdf) |
-| B | Error Catalogue | [md](book/chapters/B-error-catalogue.md) | [pdf](book/chapters/B-error-catalogue.pdf) |
-| C | Quick Reference | [md](book/chapters/C-quick-reference.md) | [pdf](book/chapters/C-quick-reference.pdf) |
-| D | Glossary | [md](book/chapters/D-glossary.md) | [pdf](book/chapters/D-glossary.pdf) |
-| E | Further Reading | [md](book/chapters/E-further-reading.md) | [pdf](book/chapters/E-further-reading.pdf) |
+| | Chapter |
+|---|---|
+| A | [Setting Up and Verifying the Examples](book/chapters/A-setup.md) |
+| B | [Error Catalogue](book/chapters/B-error-catalogue.md) |
+| C | [Quick Reference](book/chapters/C-quick-reference.md) |
+| D | [Glossary](book/chapters/D-glossary.md) |
+| E | [Further Reading](book/chapters/E-further-reading.md) |
 <!-- toc:end -->
 
 ## Running the code
 
 The toolchain is pinned in `code/rust-toolchain.toml` (Rust 1.100.0 with `rustfmt`
 and `rust-src`); with [rustup](https://rustup.rs) installed, it is downloaded on
-first use. The code uses only the standard library.
+first use. `code/Cargo.toml` declares the same minimum (`rust-version = "1.100"`),
+so Cargo refuses to build the examples with an older compiler. The code uses only
+the standard library.
 
 ```sh
 cd code
@@ -94,7 +96,7 @@ python3 tools/run_examples.py --only ch09 --bless   # rewrite the snapshots
 ```text
 book/
   src/            chapter sources (Markdown with {{#include}} directives) + SUMMARY.md
-  chapters/       generated: one .md and one .pdf per chapter, code inlined
+  chapters/       generated: one .md per chapter, code inlined
   diagrams/       Graphviz sources of the diagrams; images/ has the rendered SVGs
   Rust-Lifetimes.pdf   generated: the complete book
   OUTLINE.md      the book's outline (scope of every chapter)
@@ -118,11 +120,21 @@ reference/
 
 The chapter Markdown in `book/src/` includes code directly from the sources, so
 the text always shows the code that compiles. To regenerate the per-chapter
-Markdown, the PDFs and this README's table of contents:
+Markdown, the book PDF and this README's table of contents:
 
 ```sh
 python3 tools/build_book.py check    # validate includes, anchors and image links
-python3 tools/build_book.py all      # diagrams + chapters/*.md + PDFs + README toc
+python3 tools/build_book.py all      # diagrams + chapters/*.md + README toc + book PDF
+```
+
+The repository contains only the PDF of the whole book. To get a PDF of a single
+chapter or appendix, give its number or letter (several are fine). The PDFs are
+written next to the chapter Markdown, in `book/chapters/`, and git ignores them:
+
+```sh
+python3 tools/build_book.py pdf --only 7      # book/chapters/07-static.pdf
+python3 tools/build_book.py pdf --only 9 B    # Chapter 9 and Appendix B
+python3 tools/build_book.py pdf               # only the whole book
 ```
 
 Requirements: Python 3.11+, [pandoc](https://pandoc.org) 3.x,
@@ -136,7 +148,7 @@ Libertinus Serif, Helvetica and DejaVu Sans Mono.
   and verification script of the field guide in `reference/`): available under
   either the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE),
   at your option.
-- **Book** (`book/`: text, diagrams, images and the generated Markdown and PDFs;
+- **Book** (`book/`: text, diagrams, images and the generated Markdown and PDF;
   and the text of the field guide in `reference/`: its LaTeX sources and PDF):
   licensed under [CC BY-NC-SA 4.0](book/LICENSE). Code excerpts in the book and
   in the field guide are also available under the code license.

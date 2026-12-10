@@ -55,9 +55,9 @@ writing code. Each row points to the chapter that explains it.
 2. Only signatures need lifetimes; inside a body the compiler infers them.
 3. The signature is the contract: the body is checked against it, and callers are
    checked against it and nothing else.
-4. Elision uses the lifetime of the `self` reference if there is one, else the
-   lifetime of the only parameter that has exactly one, else fails. It never
-   looks at the body.
+4. Elision uses the lifetime of the `self` reference if there is one; else, if
+   exactly one parameter mentions lifetimes and it mentions exactly one, that
+   lifetime; else it fails. It never looks at the body.
 5. The `&mut self` borrow and a struct's own lifetime parameter are different
    lifetimes; return the one you mean.
 6. `'_` means "a lifetime I do not need to name", never "the same as the other
@@ -66,7 +66,8 @@ writing code. Each row points to the chapter that explains it.
    lifetime in scope (edition 2024); `use<..>` narrows it.
 8. Shared references are covariant; `&mut T` and `Cell<T>` are invariant in `T`.
 9. `&'static T` is a reference to data that lives until the end of the program;
-   `T: 'static` is a bound that every owned type satisfies.
+   `T: 'static` is a bound that every type holding no borrow that can expire
+   satisfies (`String`, `Vec<i32>`, but not `Vec<&'a str>`).
 10. `Box<dyn Trait>` means `+ 'static`; `&'a dyn Trait` means `+ 'a`.
 11. A lifetime parameter is picked by the caller and outlives the whole body.
     When the function itself lends data out, the bound must be higher-ranked

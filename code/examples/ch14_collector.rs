@@ -28,7 +28,7 @@ fn main() {
             collector.push(word);
         }
     } // the borrow `'out` ends here; `'text` goes on
-    words.sort(); // `words` is ours again: we can mutate it
+    words.sort_unstable(); // `words` is ours again: we can mutate it
     words.dedup();
     println!("{} distinct words: {words:?}", words.len());
     // ANCHOR_END: main

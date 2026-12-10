@@ -28,14 +28,15 @@ impl Shape for Square {
 }
 
 // ANCHOR: largest
-fn largest<'a>(shapes: &[&'a dyn Shape]) -> &'a dyn Shape {
-    let mut best = shapes[0];
-    for &shape in shapes {
+fn largest<'a>(shapes: &[&'a dyn Shape]) -> Option<&'a dyn Shape> {
+    // The first of equally large shapes wins, as with a `>` comparison in a loop.
+    shapes.iter().copied().reduce(|best, shape| {
         if shape.area() > best.area() {
-            best = shape;
+            shape
+        } else {
+            best
         }
-    }
-    best
+    })
 }
 // ANCHOR_END: largest
 
@@ -58,7 +59,9 @@ fn main() {
     let big = Circle { radius: &r2 };
     // `&Circle<'_>` to `&dyn Shape`: the array's type asks for the coercion.
     let shapes: [&dyn Shape; 2] = [&small, &big];
-    println!("largest: {:.2}", largest(&shapes).area());
+    if let Some(shape) = largest(&shapes) {
+        println!("largest: {:.2}", shape.area());
+    }
 
     // `Box<Circle<'_>>` to `Box<dyn Shape + '_>`: the bound is inferred here.
     let boxed: Box<dyn Shape + '_> = Box::new(Circle { radius: &r2 });

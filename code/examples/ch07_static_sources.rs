@@ -1,6 +1,6 @@
 // harness: run
-//! Five ways to get a `&'static` reference: literals, `static` items, `const`
-//! items, constant promotion and leaking.
+//! Four sources of `&'static` references: literals, `static` and `const` items,
+//! constant promotion and leaking.
 //!
 //! Run with: `cargo run --example ch07_static_sources`
 
@@ -35,7 +35,8 @@ fn main() {
     // ANCHOR: main
     let literal: &'static str = "a literal";
     let empty: &'static String = &GREETING;
-    let label: &'static str = leaked(format!("{}-{}", "worker", 7));
+    let id = 7;
+    let label: &'static str = leaked(format!("worker-{id}"));
     println!("literal:  {literal}");
     println!("static:   {BANNER} and {empty:?}");
     println!("const:    {LIMITS:?}");

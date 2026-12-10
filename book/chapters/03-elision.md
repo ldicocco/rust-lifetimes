@@ -183,7 +183,8 @@ missing relation, "`'1` must outlive `'2`": storing `item` among the vector's
 elements is only safe if `item` lives at least as long as they must. The two
 notes about invariance explain why the compiler cannot simply shorten `'2` to
 make things fit; that is the subject of Chapter 4. The final help proposes
-exactly the contract the function needs, which is `code/examples/ch03_push_contract.rs`:
+exactly the contract the function needs, and `code/examples/ch03_push_contract.rs`
+adopts it:
 
 ```rust
 fn push<'a>(list: &mut Vec<&'a str>, item: &'a str) {
@@ -251,6 +252,18 @@ a reference in its type, but that `&str` belongs to the function pointer type
 borrows (the program passes a `&'static str`), but elision only counts what is
 written in the signature, and no lifetime is written in `S`.
 
+The elided output lifetime does not have to be a `&`. `SplitWhitespace` borrows
+the string it splits, so it has a lifetime parameter, and `'_` marks its place in
+the return type; rule 2 fills it in like any other elided lifetime:
+
+```rust
+// `SplitWhitespace` has a lifetime parameter; `'_` shows where it goes, and rule 2
+// fills it in: fn words<'l>(line: &'l str) -> SplitWhitespace<'l>
+fn words(line: &str) -> SplitWhitespace<'_> {
+    line.split_whitespace()
+}
+```
+
 Rule 2 counts per *parameter*, not per reference. A single parameter can mention
 two lifetimes, and then rule 2 does not apply. The classic example is a slice of
 string slices; the program `code/compile_fail/ch03_rule2_slice_of_refs.rs`
@@ -309,9 +322,9 @@ longest
 `longest_in` collects the words into a local vector and returns the longest. With
 the compiler's suggestion instead, the result would be tied to that local vector,
 and `longest_in` would no longer compile. The program
-`code/compile_fail/ch03_slice_suggested.rs` shows it; E0515 means "this function
-returns a reference to something it owns, which is about to be dropped", and
-Chapter 5 has more on it:
+`code/compile_fail/ch03_slice_suggested.rs` shows it. E0515 is the error for a
+function that returns a reference to data it owns, which is dropped when the
+function returns; Chapter 5 has more on it:
 
 ```rust
 pub fn longest_word<'a>(words: &'a [&'a str]) -> &'a str {
@@ -822,9 +835,10 @@ Read it label by label. The dashes under the two input references mark the
 candidates. The caret under the `&` of the return type marks the lifetime that has
 no value: "expected named lifetime parameter". The help line asks the question
 the compiler cannot answer by itself: "the signature does not say whether it is
-borrowed from `x` or `y`". The suggestion below it, with `++` under each piece of
-inserted text, is one possible answer, not the only one. `rustc --explain E0106`
-prints a longer description of the error with more examples.
+borrowed from `x` or `y`". The suggestion below it, with a `+` under each
+inserted character, is one possible answer, not the only one.
+`rustc --explain E0106` prints a longer description of the error with more
+examples.
 
 ### Case B: naming one input is not enough
 
@@ -1095,11 +1109,12 @@ fn wrap(text: &str) -> Borrowed<'_> {
 }
 ```
 
-You may even write `Borrowed` without `<'_>` in a signature; the hidden lifetime
-is still elided, but the lint `mismatched_lifetime_syntaxes` warns that it hides
-a borrow (Chapter 6). Only the *definition* must be explicit. And remember
-`Pipeline` above: fields of function pointer and `dyn Fn` types are fine, because
-their lifetimes are bound inside the field's own type, not by the struct.
+You may even write the return type of `wrap` as plain `Borrowed`, without `<'_>`;
+the hidden lifetime is still elided, but the lint `mismatched_lifetime_syntaxes`
+warns that it hides a lifetime that the input writes as `&str` (Chapter 6). Only
+the *definition* must be explicit. And remember `Pipeline` above: fields of
+function pointer and `dyn Fn` types are fine, because their lifetimes are bound
+inside the field's own type, not by the struct.
 Chapter 14 returns to the choice between borrowing and owning in a struct.
 
 ## Candidate rules that would not work
@@ -1404,7 +1419,7 @@ must follow one contract. The same holds for function pointer types such as
 | Candidate rule | What it gives `lookup` | Outcome |
 |---|---|---|
 | A: first reference | result tied to `key` | body and valid caller rejected |
-| B: unify everything | one lifetime for all four | body accepted, valid caller rejected; `&mut` borrowed forever |
+| B: unify everything | one lifetime for all three | body accepted, valid caller rejected; `&mut` borrowed forever |
 | C: infer from the body | whatever the body returns | body edits break callers; nothing to infer in traits |
 | Rust: elide only when forced or by `&self` | E0106 | you write `'t` once |
 

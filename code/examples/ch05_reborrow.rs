@@ -34,7 +34,7 @@ fn passthrough<T>(value: T) -> T {
 
 fn generic_call(words: &mut Vec<String>) {
     passthrough(&mut *words).push(String::from("zeta")); // explicit reborrow
-    passthrough(&mut *words).push(String::from("eta"));
+    passthrough(words).push(String::from("eta")); // the last use may move `words`
 }
 // ANCHOR_END: generic
 
@@ -55,7 +55,7 @@ fn bump(counter: Option<&mut u32>) {
 
 fn bump_twice(mut counter: Option<&mut u32>) {
     bump(counter.as_deref_mut()); // reborrow what is inside the `Option`
-    bump(counter.as_deref_mut());
+    bump(counter); // the last use may move `counter`
 }
 // ANCHOR_END: option
 

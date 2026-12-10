@@ -8,8 +8,7 @@
 fn parse_setting() -> (String, Vec<String>) {
     let line = String::from("timeout=30");
     let key = line.split('=').next().unwrap_or("").to_owned(); // an owned copy
-    let mut lines = Vec::new();
-    lines.push(line); // fine: `key` does not borrow `line`
+    let lines = vec![line]; // fine: `key` does not borrow `line`
     (key, lines)
 }
 // ANCHOR_END: move_fix

@@ -3,7 +3,7 @@ error[E0502]: cannot borrow `transcript` as mutable because it is also borrowed 
    |
 11 |         transcript.push_str(word);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
-12 |         println!("{previous} -> {word}"); // uses the borrow made last time round
+12 |         println!("{previous} -> {word}"); // uses the previous iteration's borrow
    |                    -------- immutable borrow later used here
 13 |         previous = &transcript[start..];
    |                     ---------- immutable borrow occurs here

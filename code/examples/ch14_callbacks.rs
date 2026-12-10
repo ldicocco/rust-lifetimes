@@ -26,9 +26,12 @@ fn for_each_line_kept<'text>(text: &'text str, mut f: impl FnMut(&'text str)) {
 // ANCHOR_END: for_each_kept
 
 // ANCHOR: dispatcher
-/// Stores callbacks that may borrow anything that outlives `'a`.
+/// A stored callback that may borrow anything that outlives `'a`.
+type Handler<'a> = Box<dyn FnMut(&str) + 'a>;
+
+/// Stores callbacks and calls each of them on every line it is given.
 struct Dispatcher<'a> {
-    handlers: Vec<Box<dyn FnMut(&str) + 'a>>,
+    handlers: Vec<Handler<'a>>,
 }
 
 impl<'a> Dispatcher<'a> {

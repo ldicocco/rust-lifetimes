@@ -19,7 +19,7 @@ pub struct NormalizedLines<'src> {
     buffer: String,
 }
 
-impl<'src> LendingIterator for NormalizedLines<'src> {
+impl LendingIterator for NormalizedLines<'_> {
     type Item<'a>
         = &'a str
     where

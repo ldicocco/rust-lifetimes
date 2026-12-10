@@ -2,8 +2,6 @@
 //! A closure that returns a future cannot lend the future its captured
 //! state: `FnMut`'s output cannot borrow from the closure.
 
-use std::future::Future;
-
 // ANCHOR: for_each_line
 pub async fn for_each_line<F, Fut>(text: &str, mut callback: F)
 where

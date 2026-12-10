@@ -124,13 +124,13 @@ pub fn caller() -> usize {
 
 ```text
 error[E0502]: cannot borrow `text` as mutable because it is also borrowed as immutable
-  --> compile_fail/ch11_future_holds_borrow.rs:27:5
+  --> compile_fail/ch11_future_holds_borrow.rs:26:5
    |
-26 |     let future = count_words(&text);
+25 |     let future = count_words(&text);
    |                              ----- immutable borrow occurs here
-27 |     text.push_str(" log-level debug");
+26 |     text.push_str(" log-level debug");
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
-28 |     block_on(future)
+27 |     block_on(future)
    |              ------ immutable borrow later used here
 ```
 
@@ -172,15 +172,15 @@ pub fn caller(config: &Config) -> Option<&str> {
 
 ```text
 error[E0597]: `key` does not live long enough
-  --> compile_fail/ch11_future_outlives_key.rs:30:30
+  --> compile_fail/ch11_future_outlives_key.rs:29:30
    |
-28 |     let future = {
+27 |     let future = {
    |         ------ borrow later stored here
-29 |         let key = String::from("port");
+28 |         let key = String::from("port");
    |             --- binding `key` declared here
-30 |         lookup_async(config, &key)
+29 |         lookup_async(config, &key)
    |                              ^^^^ borrowed value does not live long enough
-31 |     };
+30 |     };
    |     - `key` dropped here while still borrowed
 ```
 
@@ -191,7 +191,7 @@ the end of the inner block. "borrowed value does not live long enough" points at
 `Option<&'a str>` has nothing to do with it; what matters is what the future
 captures.
 
-![For a plain function, the borrow of key ends when the call returns; for an async fn it lasts until the future completes.](../images/ch11-future-borrow.svg)
+![For a plain function, the borrow of `key` ends when the call returns; for an `async fn` it lasts until the future completes.](../images/ch11-future-borrow.svg)
 
 There are two fixes. The usual one is to await the future while its arguments
 are alive, which is what `lookup_async(&config, &key).await` written in one
@@ -233,16 +233,16 @@ pub fn count_config_words() -> impl Future<Output = usize> {
 
 ```text
 error[E0597]: `text` does not live long enough
-  --> compile_fail/ch11_return_borrowing_future.rs:13:17
+  --> compile_fail/ch11_return_borrowing_future.rs:11:17
    |
-12 |     let text = String::from("listen port 8080");
+10 |     let text = String::from("listen port 8080");
    |         ---- binding `text` declared here
-13 |     count_words(&text)
+11 |     count_words(&text)
    |     ------------^^^^^-
    |     |           |
    |     |           borrowed value does not live long enough
    |     argument requires that `text` is borrowed for `'static`
-14 | }
+12 | }
    | - `text` dropped here while still borrowed
 ```
 
@@ -379,7 +379,7 @@ or default lifetime bound (Chapter 8 explains why `Box<dyn Trait>` defaults to
 but a work-stealing executor moves tasks between worker threads, and the toy
 keeps the real signature to reproduce the real errors. For comparison, tokio's
 `spawn` is declared as follows (https://docs.rs/tokio/latest/tokio/task/fn.spawn.html,
-checked for tokio 1.53):
+checked for tokio 1.54):
 
 ```rust
 pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
@@ -457,17 +457,17 @@ pub fn spawn_count(executor: &mut Executor) {
 
 ```text
 error[E0373]: async block may outlive the current function, but it borrows `config`, which is owned by the current function
-  --> compile_fail/ch11_spawn_borrow_block.rs:31:20
+  --> compile_fail/ch11_spawn_borrow_block.rs:30:20
    |
-31 |     executor.spawn(async {
+30 |     executor.spawn(async {
    |                    ^^^^^ may outlive borrowed value `config`
-32 |         println!("{} words", count_words(&config).await);
+31 |         println!("{} words", count_words(&config).await);
    |                                           ------ `config` is borrowed here
    |
    = note: async blocks are not executed immediately and must either take a reference or ownership of outside variables they use
 help: to force the async block to take ownership of `config` (and any other referenced variables), use the `move` keyword
    |
-31 |     executor.spawn(async move {
+30 |     executor.spawn(async move {
    |                          ++++
 ```
 
@@ -496,22 +496,22 @@ pub fn spawn_report() {
 
 ```text
 error[E0597]: `config` does not live long enough
-  --> compile_fail/ch11_spawn_borrow_call.rs:21:18
+  --> compile_fail/ch11_spawn_borrow_call.rs:19:18
    |
-20 |     let config = String::from("listen port 8080");
+18 |     let config = String::from("listen port 8080");
    |         ------ binding `config` declared here
-21 |     spawn(report(&config));
+19 |     spawn(report(&config));
    |     -------------^^^^^^^--
    |     |            |
    |     |            borrowed value does not live long enough
    |     argument requires that `config` is borrowed for `'static`
-22 | }
+20 | }
    | - `config` dropped here while still borrowed
    |
 note: requirement that the value outlives `'static` introduced here
-  --> compile_fail/ch11_spawn_borrow_call.rs:9:37
+  --> compile_fail/ch11_spawn_borrow_call.rs:7:37
    |
- 9 |     F: Future<Output = ()> + Send + 'static,
+ 7 |     F: Future<Output = ()> + Send + 'static,
    |                                     ^^^^^^^
 ```
 
@@ -538,26 +538,26 @@ pub fn spawn_report(config: &str) {
 
 ```text
 error[E0521]: borrowed data escapes outside of function
-  --> compile_fail/ch11_spawn_ref_param.rs:16:5
+  --> compile_fail/ch11_spawn_ref_param.rs:14:5
    |
-15 |   pub fn spawn_report(config: &str) {
+13 |   pub fn spawn_report(config: &str) {
    |                       ------  - let's call the lifetime of this reference `'1`
    |                       |
    |                       `config` is only valid in the function body
-16 | /     spawn(async move {
-17 | |         println!("{} words", config.split_whitespace().count());
-18 | |     });
+14 | /     spawn(async move {
+15 | |         println!("{} words", config.split_whitespace().count());
+16 | |     });
    | |      ^
    | |      |
    | |______`config` escapes the function body here
    |        argument requires that `'1` must outlive `'static`
    |
 note: `'static` lifetime requirement from `spawn` introduced here
-  --> compile_fail/ch11_spawn_ref_param.rs:9:37
+  --> compile_fail/ch11_spawn_ref_param.rs:7:37
    |
- 7 | pub fn spawn<F>(task: F)
- 8 | where
- 9 |     F: Future<Output = ()> + Send + 'static,
+ 5 | pub fn spawn<F>(task: F)
+ 6 | where
+ 7 |     F: Future<Output = ()> + Send + 'static,
    |                                     ^^^^^^^ lifetime requirement introduced here
 ```
 
@@ -587,29 +587,29 @@ pub fn spawn_shared() {
 
 ```text
 error: future cannot be sent between threads safely
-  --> compile_fail/ch11_spawn_not_send.rs:18:5
+  --> compile_fail/ch11_spawn_not_send.rs:17:5
    |
-18 | /     spawn(async {
-19 | |         let shared = Rc::new(String::from("listen port 8080"));
-20 | |         tick().await;
-21 | |         println!("{shared}");
-22 | |     });
+17 | /     spawn(async {
+18 | |         let shared = Rc::new(String::from("listen port 8080"));
+19 | |         tick().await;
+20 | |         println!("{shared}");
+21 | |     });
    | |______^ future created by async block is not `Send`
    |
-   = help: within `{async block@compile_fail/ch11_spawn_not_send.rs:18:11: 18:16}`, the trait `Send` is not implemented for `Rc<String>`
+   = help: within `{async block@compile_fail/ch11_spawn_not_send.rs:17:11: 17:16}`, the trait `Send` is not implemented for `Rc<String>`
 note: future is not `Send` as this value is used across an await
-  --> compile_fail/ch11_spawn_not_send.rs:20:16
+  --> compile_fail/ch11_spawn_not_send.rs:19:16
    |
-19 |         let shared = Rc::new(String::from("listen port 8080"));
+18 |         let shared = Rc::new(String::from("listen port 8080"));
    |             ------ has type `Rc<String>` which is not `Send`
-20 |         tick().await;
+19 |         tick().await;
    |                ^^^^^ await occurs here, with `shared` maybe used later
 note: required by a bound in `spawn`
-  --> compile_fail/ch11_spawn_not_send.rs:9:30
+  --> compile_fail/ch11_spawn_not_send.rs:8:30
    |
- 7 | pub fn spawn<F>(task: F)
- 8 | where
- 9 |     F: Future<Output = ()> + Send + 'static,
+ 6 | pub fn spawn<F>(task: F)
+ 7 | where
+ 8 |     F: Future<Output = ()> + Send + 'static,
    |                              ^^^^ required by this bound in `spawn`
 ```
 
@@ -710,14 +710,15 @@ async fn join<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
         {
             out_b = Some(value);
         }
-        if out_a.is_some() && out_b.is_some() {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
+        match (out_a.take(), out_b.take()) {
+            (Some(first), Some(second)) => Poll::Ready((first, second)),
+            not_done => {
+                (out_a, out_b) = not_done; // keep any output that is ready
+                Poll::Pending
+            }
         }
     })
-    .await;
-    (out_a.unwrap(), out_b.unwrap())
+    .await
 }
 ```
 
@@ -739,7 +740,7 @@ words: "debug"
 ```
 
 `join`'s signature has no `'static`: `A` and `B` may borrow anything that
-outlives the call. This is sound even though the join future could be
+outlives the join future. This is sound even though the join future could be
 forgotten, and the reason is ownership. The two child futures live *inside* the
 join future. If someone forgets it, the children are forgotten with it, and
 nobody can ever poll them again, so their borrows are never used again either. A
@@ -783,17 +784,17 @@ pub async fn collect_lines(text: &str) -> Vec<String> {
 
 ```text
 error: captured variable cannot escape `FnMut` closure body
-  --> compile_fail/ch11_fnmut_future_capture.rs:20:32
+  --> compile_fail/ch11_fnmut_future_capture.rs:18:32
    |
-19 |       let mut seen = Vec::new();
+17 |       let mut seen = Vec::new();
    |           -------- variable defined here
-20 |       for_each_line(text, |line| async {
+18 |       for_each_line(text, |line| async {
    |  ______________________________-_^
    | |                              |
    | |                              inferred to be a `FnMut` closure
-21 | |         seen.push(line);
+19 | |         seen.push(line);
    | |         ---- variable captured here
-22 | |     })
+20 | |     })
    | |_____^ returns an `async` block that contains a reference to a captured variable, which then escapes the closure body
    |
    = note: `FnMut` closures only have access to their captured variables while they are executing...
@@ -865,10 +866,10 @@ the lending signature allows. `AsyncFn` (calls through `&self`) and `AsyncFnOnce
 ## Self-referential futures and `Pin`
 
 The tasks of our toy executor did something that safe Rust does not let you do
-by hand: they borrowed from themselves. `async move { count_words(label,
-&config).await }` stores `config` in the future, then creates the future of
-`count_words`, which holds `&config`, a pointer to another part of the same
-future. Here is a smaller case (`code/examples/ch11_self_ref_future.rs`):
+by hand: they borrowed from themselves. Each task's `async move` block stores
+`config` in the future, then creates the future of `count_words(label, &config)`,
+which holds `&config`, a pointer to another part of the same future. Here is a
+smaller case (`code/examples/ch11_self_ref_future.rs`):
 
 ```rust
 let task = async {
@@ -878,29 +879,30 @@ let task = async {
     println!("first key: {first}");
 };
 // Before the first poll, the future is just data: moving it is fine.
-let mut queue = vec![task];
-let task = queue.pop().unwrap();
-block_on(task); // pins the future, then polls it until it is done
+let tasks = vec![task]; // moved into a vector...
+for task in tasks {
+    block_on(task); // ...and out again; `block_on` pins it, then polls it
+}
 ```
 
 ```text
 first key: listen
 ```
 
-`keys` and `first` are both used after the `.await`, so both are stored in the
-future while it is suspended, and `first` points at `keys`, *inside the same
-value*. If the future were moved to another address after that point, `first`
-would still point to the old address. Chapter 13 shows why you cannot write such a
-struct yourself in safe Rust; the compiler writes it for you in every async block
-that borrows across an `.await`, and protects it with `Pin`.
+`first` is used after the `.await`, and it points at `keys`, so both are stored
+in the future while it is suspended: `first` points *inside the same value*. If
+the future were moved to another address after that point, `first` would still
+point to the old address. Chapter 13 shows why you cannot write such a struct
+yourself in safe Rust; the compiler writes it for you in every async block that
+borrows across an `.await`, and protects it with `Pin`.
 
 The protection is in the signature of `poll`: it takes `self: Pin<&mut Self>`.
 A `Pin<&mut F>` is a mutable reference with an extra promise: the `F` it points
 to will not be moved again until it is dropped (unless `F` implements `Unpin`,
 which says that moving it is harmless). Before the first poll, no reference into
-the future exists yet, which is why pushing the future into a vector and popping
-it out was fine. `block_on` pins it with `pin!` before polling, and the toy
-executor with `Box::pin`; from then on it stays where it is.
+the future exists yet, which is why moving the future into a vector and out again
+was fine. `block_on` pins it with `pin!` before polling, and the toy executor
+with `Box::pin`; from then on it stays where it is.
 
 If you try to poll a future without pinning it, the compiler stops you
 (`code/compile_fail/ch11_not_unpin.rs`):
@@ -925,20 +927,20 @@ pub fn caller() {
 ```
 
 ```text
-error[E0277]: `{async block@compile_fail/ch11_not_unpin.rs:20:20: 20:25}` cannot be unpinned
-  --> compile_fail/ch11_not_unpin.rs:26:23
+error[E0277]: `{async block@compile_fail/ch11_not_unpin.rs:19:20: 19:25}` cannot be unpinned
+  --> compile_fail/ch11_not_unpin.rs:25:23
    |
-26 |     let _ = poll_once(&mut task);
-   |             --------- ^^^^^^^^^ the trait `Unpin` is not implemented for `{async block@compile_fail/ch11_not_unpin.rs:20:20: 20:25}`
+25 |     let _ = poll_once(&mut task);
+   |             --------- ^^^^^^^^^ the trait `Unpin` is not implemented for `{async block@compile_fail/ch11_not_unpin.rs:19:20: 19:25}`
    |             |
    |             required by a bound introduced by this call
    |
    = note: consider using the `pin!` macro
            consider using `Box::pin` if you need to access the pinned value outside of the current scope
 note: required by a bound in `poll_once`
-  --> compile_fail/ch11_not_unpin.rs:10:30
+  --> compile_fail/ch11_not_unpin.rs:9:30
    |
-10 | pub fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
+ 9 | pub fn poll_once<F: Future + Unpin>(future: &mut F) -> Poll<F::Output> {
    |                              ^^^^^ required by this bound in `poll_once`
 ```
 
@@ -993,39 +995,39 @@ where
 
 ```text
 error: future cannot be sent between threads safely
-  --> compile_fail/ch11_trait_future_not_send.rs:26:5
+  --> compile_fail/ch11_trait_future_not_send.rs:25:5
    |
-26 | /     spawn(async move {
-27 | |         let value = source.fetch("port").await;
-28 | |         println!("port = {value}");
-29 | |     });
+25 | /     spawn(async move {
+26 | |         let value = source.fetch("port").await;
+27 | |         println!("port = {value}");
+28 | |     });
    | |______^ future created by async block is not `Send`
    |
-   = help: within `{async block@compile_fail/ch11_trait_future_not_send.rs:26:11: 26:21}`, the trait `Send` is not implemented for `impl Future<Output = String>`
+   = help: within `{async block@compile_fail/ch11_trait_future_not_send.rs:25:11: 25:21}`, the trait `Send` is not implemented for `impl Future<Output = String>`
 note: future is not `Send` as it awaits another future which is not `Send`
-  --> compile_fail/ch11_trait_future_not_send.rs:27:21
+  --> compile_fail/ch11_trait_future_not_send.rs:26:21
    |
-27 |         let value = source.fetch("port").await;
+26 |         let value = source.fetch("port").await;
    |                     ^^^^^^^^^^^^^^^^^^^^ await occurs here on type `impl Future<Output = String>`, which is not `Send`
 note: required by a bound in `spawn`
-  --> compile_fail/ch11_trait_future_not_send.rs:10:30
+  --> compile_fail/ch11_trait_future_not_send.rs:9:30
    |
- 8 | pub fn spawn<F>(task: F)
- 9 | where
-10 |     F: Future<Output = ()> + Send + 'static,
+ 7 | pub fn spawn<F>(task: F)
+ 8 | where
+ 9 |     F: Future<Output = ()> + Send + 'static,
    |                              ^^^^ required by this bound in `spawn`
 help: `Send` can be made part of the associated future's guarantees for all implementations of `Fetch::fetch`
    |
-17 -     async fn fetch(&self, key: &str) -> String;
-17 +     fn fetch(&self, key: &str) -> impl std::future::Future<Output = String> + Send;
+16 -     async fn fetch(&self, key: &str) -> String;
+16 +     fn fetch(&self, key: &str) -> impl std::future::Future<Output = String> + Send;
    |
 ```
 
 `T: Send + Sync` says nothing about the futures that `T`'s methods return: each
 implementation has its own future type, and generic code sees only
 "`impl Future<Output = String>`". The note "future is not `Send` as it awaits
-another future which is not `Send`" points at the `.await` on `fetch`, and the
-help gives the fix. The same advice appears earlier, as a warning, on the trait
+another future which is not `Send`" points at the awaited `source.fetch("port")`,
+and the help gives the fix. The same advice appears earlier, as a warning, on the trait
 itself. The lint `async_fn_in_trait` is warn-by-default for public traits; made
 an error, it reads (`code/compile_fail/ch11_async_fn_in_trait_lint.rs`):
 
@@ -1122,9 +1124,9 @@ where
 
 ```text
 error[E0658]: return type notation is experimental
-  --> compile_fail/ch11_rtn_unstable.rs:23:13
+  --> compile_fail/ch11_rtn_unstable.rs:22:13
    |
-23 |     T::fetch(..): Send,
+22 |     T::fetch(..): Send,
    |             ^^^^
    |
    = note: see issue #109417 <https://github.com/rust-lang/rust/issues/109417> for more information
@@ -1200,9 +1202,10 @@ issue #109417 tracks it. Check the current status before relying on it.
 
 3. **A retry helper.** Write an async function `retry(times, attempt)` whose
    `attempt` parameter is an `impl AsyncFnMut(usize) -> Result<String, String>`,
-   and which returns the last result. Call it with an async closure that records every attempt number in a
-   captured `Vec` and succeeds on the third try. Then try the same with an `FnMut`
-   closure returning an `async` block, and compare the errors.
+   and which returns the last result. Call it with an async closure that records
+   every attempt number in a captured `Vec` and succeeds on the third try. Then
+   try the same with an `FnMut` closure that returns an `async` block, and read
+   the error.
    *Hint:* call `attempt(n).await` in a loop and stop at the first `Ok`. The
    `FnMut` version fails for the reason shown in `ch11_fnmut_future_capture.rs`.
 

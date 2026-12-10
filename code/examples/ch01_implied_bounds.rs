@@ -11,11 +11,11 @@ fn inner<'a, 'b>(outer: &'a &'b str) -> &'a str {
 }
 
 // No parameter type implies `'b: 'a` here, so the signature must say it.
-fn pick<'a, 'b>(x: &'a str, y: &'b str, first: bool) -> &'a str
+fn longest<'a, 'b>(x: &'a str, y: &'b str) -> &'a str
 where
     'b: 'a,
 {
-    if first { x } else { y }
+    if x.len() >= y.len() { x } else { y }
 }
 
 // A field `&'a T` implies `T: 'a`: the struct need not write it.
@@ -33,7 +33,7 @@ fn main() {
     let name = String::from("config.toml");
     let borrowed: &str = &name;
     println!("{}", inner(&borrowed));
-    println!("{}", pick("first", &name, false));
+    println!("{}", longest("toml", &name));
     let port = 8080;
     let labeled = Labeled {
         label: "port",

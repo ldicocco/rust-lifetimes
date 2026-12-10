@@ -5,7 +5,6 @@
 //!
 //! Run with: `cargo run --example ch11_self_ref_future`
 
-use std::future::Future;
 use std::pin::{Pin, pin};
 use std::task::{Context, Poll, Waker};
 
@@ -49,8 +48,9 @@ fn main() {
         println!("first key: {first}");
     };
     // Before the first poll, the future is just data: moving it is fine.
-    let mut queue = vec![task];
-    let task = queue.pop().unwrap();
-    block_on(task); // pins the future, then polls it until it is done
+    let tasks = vec![task]; // moved into a vector...
+    for task in tasks {
+        block_on(task); // ...and out again; `block_on` pins it, then polls it
+    }
     // ANCHOR_END: self_ref
 }

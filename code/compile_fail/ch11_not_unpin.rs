@@ -2,7 +2,6 @@
 //! An async block is not `Unpin`: it can only be polled through a pinned
 //! pointer, which promises that it will not move again.
 
-use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 

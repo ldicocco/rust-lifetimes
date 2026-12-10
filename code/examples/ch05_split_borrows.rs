@@ -54,9 +54,10 @@ fn tag_with_closures(doc: &mut Document) {
 
 // ANCHOR: slices
 fn swap_ends(words: &mut [String]) {
-    let last = words.len() - 1;
     let (head, tail) = words.split_at_mut(1); // [0, 1) and [1, len)
-    std::mem::swap(&mut head[0], &mut tail[last - 1]);
+    if let Some(last) = tail.last_mut() {
+        std::mem::swap(&mut head[0], last);
+    }
 }
 
 fn swap_first_two(words: &mut [String]) {

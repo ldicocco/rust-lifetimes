@@ -123,7 +123,7 @@ the end of the inner block. "borrowed value does not live long enough" points at
 `Option<&'a str>` has nothing to do with it; what matters is what the future
 captures.
 
-![For a plain function, the borrow of key ends when the call returns; for an async fn it lasts until the future completes.](../images/ch11-future-borrow.svg)
+![For a plain function, the borrow of `key` ends when the call returns; for an `async fn` it lasts until the future completes.](../images/ch11-future-borrow.svg)
 
 There are two fixes. The usual one is to await the future while its arguments
 are alive, which is what `lookup_async(&config, &key).await` written in one
@@ -230,7 +230,7 @@ or default lifetime bound (Chapter 8 explains why `Box<dyn Trait>` defaults to
 but a work-stealing executor moves tasks between worker threads, and the toy
 keeps the real signature to reproduce the real errors. For comparison, tokio's
 `spawn` is declared as follows (https://docs.rs/tokio/latest/tokio/task/fn.spawn.html,
-checked for tokio 1.53):
+checked for tokio 1.54):
 
 ```rust,ignore
 pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
@@ -411,7 +411,7 @@ futures in turn can take futures that borrow locals
 ```
 
 `join`'s signature has no `'static`: `A` and `B` may borrow anything that
-outlives the call. This is sound even though the join future could be
+outlives the join future. This is sound even though the join future could be
 forgotten, and the reason is ownership. The two child futures live *inside* the
 join future. If someone forgets it, the children are forgotten with it, and
 nobody can ever poll them again, so their borrows are never used again either. A
@@ -494,10 +494,10 @@ the lending signature allows. `AsyncFn` (calls through `&self`) and `AsyncFnOnce
 ## Self-referential futures and `Pin`
 
 The tasks of our toy executor did something that safe Rust does not let you do
-by hand: they borrowed from themselves. `async move { count_words(label,
-&config).await }` stores `config` in the future, then creates the future of
-`count_words`, which holds `&config`, a pointer to another part of the same
-future. Here is a smaller case (`code/examples/ch11_self_ref_future.rs`):
+by hand: they borrowed from themselves. Each task's `async move` block stores
+`config` in the future, then creates the future of `count_words(label, &config)`,
+which holds `&config`, a pointer to another part of the same future. Here is a
+smaller case (`code/examples/ch11_self_ref_future.rs`):
 
 ```rust
 {{#include ../../code/examples/ch11_self_ref_future.rs:self_ref}}
@@ -507,20 +507,20 @@ future. Here is a smaller case (`code/examples/ch11_self_ref_future.rs`):
 {{#include ../../code/output/ch11_self_ref_future.txt}}
 ```
 
-`keys` and `first` are both used after the `.await`, so both are stored in the
-future while it is suspended, and `first` points at `keys`, *inside the same
-value*. If the future were moved to another address after that point, `first`
-would still point to the old address. Chapter 13 shows why you cannot write such a
-struct yourself in safe Rust; the compiler writes it for you in every async block
-that borrows across an `.await`, and protects it with `Pin`.
+`first` is used after the `.await`, and it points at `keys`, so both are stored
+in the future while it is suspended: `first` points *inside the same value*. If
+the future were moved to another address after that point, `first` would still
+point to the old address. Chapter 13 shows why you cannot write such a struct
+yourself in safe Rust; the compiler writes it for you in every async block that
+borrows across an `.await`, and protects it with `Pin`.
 
 The protection is in the signature of `poll`: it takes `self: Pin<&mut Self>`.
 A `Pin<&mut F>` is a mutable reference with an extra promise: the `F` it points
 to will not be moved again until it is dropped (unless `F` implements `Unpin`,
 which says that moving it is harmless). Before the first poll, no reference into
-the future exists yet, which is why pushing the future into a vector and popping
-it out was fine. `block_on` pins it with `pin!` before polling, and the toy
-executor with `Box::pin`; from then on it stays where it is.
+the future exists yet, which is why moving the future into a vector and out again
+was fine. `block_on` pins it with `pin!` before polling, and the toy executor
+with `Box::pin`; from then on it stays where it is.
 
 If you try to poll a future without pinning it, the compiler stops you
 (`code/compile_fail/ch11_not_unpin.rs`):
@@ -583,8 +583,8 @@ A generic function that spawns the future of `fetch` must know that it is
 `T: Send + Sync` says nothing about the futures that `T`'s methods return: each
 implementation has its own future type, and generic code sees only
 "`impl Future<Output = String>`". The note "future is not `Send` as it awaits
-another future which is not `Send`" points at the `.await` on `fetch`, and the
-help gives the fix. The same advice appears earlier, as a warning, on the trait
+another future which is not `Send`" points at the awaited `source.fetch("port")`,
+and the help gives the fix. The same advice appears earlier, as a warning, on the trait
 itself. The lint `async_fn_in_trait` is warn-by-default for public traits; made
 an error, it reads (`code/compile_fail/ch11_async_fn_in_trait_lint.rs`):
 
@@ -700,9 +700,10 @@ issue #109417 tracks it. Check the current status before relying on it.
 
 3. **A retry helper.** Write an async function `retry(times, attempt)` whose
    `attempt` parameter is an `impl AsyncFnMut(usize) -> Result<String, String>`,
-   and which returns the last result. Call it with an async closure that records every attempt number in a
-   captured `Vec` and succeeds on the third try. Then try the same with an `FnMut`
-   closure returning an `async` block, and compare the errors.
+   and which returns the last result. Call it with an async closure that records
+   every attempt number in a captured `Vec` and succeeds on the third try. Then
+   try the same with an `FnMut` closure that returns an `async` block, and read
+   the error.
    *Hint:* call `attempt(n).await` in a loop and stop at the first `Ok`. The
    `FnMut` version fails for the reason shown in `ch11_fnmut_future_capture.rs`.
 

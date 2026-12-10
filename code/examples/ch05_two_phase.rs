@@ -6,7 +6,7 @@
 //!
 //! Run with: `cargo run --example ch05_two_phase`
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 // ANCHOR: reborrowed
 fn record(lengths: &mut Vec<usize>, value: usize) {
@@ -34,7 +34,7 @@ fn main() {
     let mut lengths = vec![3, 1];
     lengths.push(lengths.len()); // `&mut lengths` reserved, `lengths.len()` reads
 
-    let mut ids: HashMap<String, usize> = HashMap::new();
+    let mut ids = BTreeMap::new();
     ids.insert(String::from("alpha"), ids.len());
     ids.insert(String::from("beta"), ids.len());
 
@@ -51,8 +51,6 @@ fn main() {
     // ANCHOR_END: compound_use
 
     record_count(&mut lengths);
-    let mut ids: Vec<_> = ids.into_iter().collect();
-    ids.sort();
     println!("lengths = {lengths:?}");
     println!("ids = {ids:?}");
     println!("text = {text}");

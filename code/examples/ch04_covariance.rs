@@ -33,7 +33,7 @@ fn main() {
     let boxed: Box<&'static str> = Box::new("static");
     let mut current: Box<&str> = boxed; // Box<&'static str> used as Box<&'c str>
     println!("{current}");
-    current = Box::new(&custom);
+    *current = &custom;
     println!("{current}");
     // ANCHOR_END: through_types
 }

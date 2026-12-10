@@ -2,7 +2,6 @@
 //! Generic code cannot know whether the future returned by an `async fn` in a
 //! trait is `Send`.
 
-use std::future::Future;
 use std::sync::Arc;
 
 pub fn spawn<F>(task: F)

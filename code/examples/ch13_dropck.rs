@@ -31,14 +31,17 @@ pub struct Log<T> {
     report: Report,
 }
 
-impl<T> Log<T> {
-    pub fn new() -> Self {
+// Written by hand: `#[derive(Default)]` would require `T: Default`.
+impl<T> Default for Log<T> {
+    fn default() -> Self {
         Log {
             entries: Vec::new(),
             report: Report { count: 0 },
         }
     }
+}
 
+impl<T> Log<T> {
     pub fn push(&mut self, entry: T) {
         self.entries.push(entry);
         self.report.count = self.entries.len();
@@ -46,7 +49,7 @@ impl<T> Log<T> {
 }
 
 fn record_in_log() {
-    let mut log = Log::new();
+    let mut log = Log::default();
     let line = String::from("GET /index.html");
     log.push(&line);
 } // `Log<&String>` has no `Drop` impl of its own: accepted

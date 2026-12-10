@@ -9,7 +9,7 @@ pub fn caller() {
     for word in ["regions", "not", "durations"] {
         let start = transcript.len();
         transcript.push_str(word);
-        println!("{previous} -> {word}"); // uses the borrow made last time round
+        println!("{previous} -> {word}"); // uses the previous iteration's borrow
         previous = &transcript[start..];
     }
 }

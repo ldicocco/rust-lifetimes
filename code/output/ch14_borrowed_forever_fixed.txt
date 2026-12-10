@@ -1,2 +1,2 @@
 4 distinct words
-5 distinct words: ["the", "cat", "saw", "dog", "end"]
+5 distinct words: {"cat", "dog", "end", "saw", "the"}

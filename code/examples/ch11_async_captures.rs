@@ -6,7 +6,6 @@
 //! Run with: `cargo run --example ch11_async_captures`
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
@@ -76,8 +75,7 @@ fn count_config_words() -> impl Future<Output = usize> {
 // ANCHOR_END: owned
 
 fn main() {
-    let mut config = Config::new();
-    config.insert("port".to_owned(), "8080".to_owned());
+    let config = Config::from([("port".to_owned(), "8080".to_owned())]);
 
     // ANCHOR: lazy
     let key = String::from("port");

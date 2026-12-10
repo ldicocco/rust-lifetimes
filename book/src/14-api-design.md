@@ -228,7 +228,7 @@ the index (the strong count is 2). Lookups take a plain `&str`, because
 parameter, and `Arc<str>` is `Send` and `'static`, so names can move to another
 thread. `Rc<str>` is the same idea without the atomic counter, for data that stays
 on one thread (it is not `Send`). Prefer `Arc<str>` to `Arc<String>`: it is one
-allocation instead of two, and the text cannot be changed anyway.
+allocation instead of two, and shared text cannot be changed anyway.
 
 ### Choosing among them
 
@@ -322,10 +322,12 @@ The fix is to convert the tokens you keep into a type that owns its text:
 
 The tokenizer is unchanged and still allocates nothing; the copies happen only
 for the tokens that are kept, at the point where they are kept. The method is
-called `into_owned`, after `Cow::into_owned`. It cannot be called `to_owned`:
-`Token` derives `Clone`, so it already has a `to_owned` method (from the blanket
-`ToOwned` implementation for `Clone` types), and that one returns another
-`Token<'src>`.
+called `into_owned`, after `Cow::into_owned`. It should not be called
+`to_owned`: `Token` derives `Clone`, so it already has a `to_owned` method (from
+the blanket `ToOwned` implementation for `Clone` types), and that one returns
+another `Token<'src>`. An inherent `to_owned` would compile, but then
+`token.to_owned()` would return an `OwnedToken` when `token` is a `Token`, and a
+`Token` when it is a `&Token`.
 
 Two other designs are worth knowing. A token can hold `Cow<'src, str>` fields, so
 that one type covers both cases and the owned version is `Token<'static>`
@@ -366,8 +368,8 @@ first field:
 "`sep` is borrowed here", and the value returned is "referencing data owned by
 the current function". The field returned is a slice of `line`, which outlives the
 call, but the type does not say so. With a single parameter, `'a` had to be short
-enough for *both* arguments, so it ended when the local `sep` is dropped, and the
-item type `&'a str` inherited that limit. The struct forgot which of its two
+enough for *both* arguments, so it could last no longer than the local `sep`, and
+the item type `&'a str` inherited that limit. The struct forgot which of its two
 borrows the results come from.
 
 Giving each borrow its own parameter keeps that information
@@ -416,7 +418,7 @@ structs, traits and anything public deserve names.
 ## The `&'a mut T<'a>` antipattern: borrowed forever
 
 Chapter 2 introduced this trap, Chapter 3 met it as the consequence of a tempting
-elision rule ("make every lifetime the same"), and Chapter 4 explained the
+elision rule ("the same lifetime everywhere"), and Chapter 4 explained the
 invariance behind it. Here it is as an API design mistake, because that is where
 it usually appears: in a method that seemed to need it. The program
 `code/compile_fail/ch14_borrowed_forever.rs` collects the distinct words of a
@@ -432,11 +434,11 @@ The type compiles, and so does `add_all`. The caller does not:
 {{#include ../../code/compile_fail/ch14_borrowed_forever.stderr}}
 ```
 
-The labels contain the hallmark of this antipattern. "Mutable borrow occurs here"
-points at `add_all`, and at the very next use of `set`, the compiler reports both
-"immutable borrow occurs here" and "mutable borrow later used here", on the same
-expression. The mutable borrow taken by `add_all` is still alive at every later
-use of `set`, so *any* later use conflicts with it.
+The labels contain the hallmark of this antipattern. The call to `add_all` is
+labeled "mutable borrow occurs here", and at the very next use of `set`, the
+compiler reports both "immutable borrow occurs here" and "mutable borrow later
+used here", on the same expression. The mutable borrow taken by `add_all` is
+still alive at every later use of `set`, so *any* later use conflicts with it.
 
 Why? `add_all` takes `&'text mut WordSet<'text>`: the borrow of the set and the
 words inside it have the same lifetime. `WordSet<'text>` sits behind `&mut`, where
@@ -540,10 +542,11 @@ collect the lines:
 
 E0521 again, this time "borrowed data escapes outside of closure". "`line` is
 only valid in the closure body": as far as the closure knows, the borrow could
-end as soon as the call returns. "`line` escapes the closure body
-here": pushing it into `kept`, which lives outside the closure. The notes explain
-why the compiler cannot simply pick a longer lifetime: `kept` is reached through a
-mutable reference, and `Vec<&str>` is invariant behind it (Chapter 4).
+end as soon as the call returns. "`line` escapes the closure body here": pushing
+it into `kept`, which lives outside the closure. The notes explain why the
+compiler cannot simply shorten the lifetime of the strings in `kept` to fit
+`line`: the closure reaches `kept` through a mutable reference, and `Vec<&str>`
+is invariant behind it (Chapter 4).
 
 If the API wants callers to be able to keep the lines, it must promise that the
 lines come from `text`, and say so in the signature:
@@ -675,13 +678,14 @@ an error:
 {{#include ../../code/examples/ch14_errors.rs:borrowed_error}}
 ```
 
-For a caller that owns the input, `ParseError<'src>` is fine: it is cheap, and
-the caller can print the line. But errors travel. They are returned up the stack,
-converted by `?`, boxed into `Box<dyn Error>`, logged later, sent to other
-threads. Each of those trips makes a borrowed error harder to use. The first
-problem appears as soon as a function creates its own input. In
-`code/compile_fail/ch14_error_borrows_local.rs`, `load` reads the text and then
-parses it:
+For a caller that owns the input, `ParseError<'src>` is fine: it is cheap, it
+implements `Display` and `Error` like any public error type should (the lifetime
+parameter does not prevent that), and the caller can print it. But errors
+travel. They are returned up the stack, converted by `?`, boxed into
+`Box<dyn Error>`, logged later, sent to other threads. Each of those trips makes
+a borrowed error harder to use. The first problem appears as soon as a function
+creates its own input. In `code/compile_fail/ch14_error_borrows_local.rs`, `load`
+reads the text and then parses it:
 
 ```rust
 {{#include ../../code/compile_fail/ch14_error_borrows_local.rs:load}}
@@ -744,7 +748,10 @@ The simplest style takes the builder by value and returns it:
 ```
 
 There are no borrows here at all: each call consumes the builder and returns it,
-so it can be chained, stored in a variable, and continued later.
+so it can be chained, stored in a variable, and continued later. Because every
+method returns the builder, the type carries `#[must_use]`: a statement such as
+`builder.timeout_ms(500);` on its own would drop the configured builder, and the
+attribute turns that mistake into a compiler warning.
 
 The other style, used by `std::process::Command` (whose `arg`, `env` and
 `current_dir` take `&mut self` and return `&mut Command`), borrows the builder:
@@ -1004,7 +1011,8 @@ lives.
    *Hint:* the first signature allows it, because the callback accepts a borrow
    of any lifetime, including a borrow of a local buffer. The second promised
    `&'text str`, and a borrow of the buffer is not one: the compiler rejects
-   `f(&buffer)` (E0597, "`buffer` does not live long enough").
+   `f(&buffer)` (E0597, "`buffer` does not live long enough"), and also the
+   clearing and refilling of the buffer for the next line (E0502).
 
 4. Give `WordSet` from `ch14_borrowed_forever_fixed.rs` a field
    `counts: BTreeMap<&'text str, usize>` and a method

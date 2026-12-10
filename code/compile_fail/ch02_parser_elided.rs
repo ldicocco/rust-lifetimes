@@ -16,7 +16,7 @@ impl<'src> Parser<'src> {
     // Elided: the result has the lifetime of the `&mut self` borrow.
     pub fn next_word(&mut self) -> Option<&str> {
         // ANCHOR_END: elided
-        let input = self.input;
+        let input = self.input; // a copy of the field: a `&'src str`
         let rest = &input[self.pos..];
         let trimmed = rest.trim_start();
         if trimmed.is_empty() {

@@ -38,7 +38,7 @@ fn main() {
     // 3. Borrow: every thread spawned in the scope is joined before `scope`
     //    returns, so the closures may borrow `words`.
     let (total, longest) = thread::scope(|s| {
-        let total = s.spawn(|| words.iter().map(|w| w.len()).sum::<usize>());
+        let total = s.spawn(|| words.iter().map(String::len).sum::<usize>());
         let longest = s.spawn(|| words.iter().max_by_key(|w| w.len()).unwrap());
         (total.join().unwrap(), longest.join().unwrap())
     });

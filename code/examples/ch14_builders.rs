@@ -13,6 +13,7 @@ struct Request {
 
 // ANCHOR: by_value
 /// Each method takes the builder by value and returns it.
+#[must_use = "builder methods return the updated builder"]
 struct RequestBuilder {
     request: Request,
 }

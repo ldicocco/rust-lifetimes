@@ -32,7 +32,7 @@ fn main() {
         }
     });
     let mut lengths = lengths.into_inner().unwrap();
-    lengths.sort();
+    lengths.sort_unstable();
     println!("{lengths:?}");
     // ANCHOR_END: scoped
 

@@ -91,7 +91,7 @@ fn main() {
         lines: doc.lines(),
         line_no: 0,
     };
-    while let Some(line) = reader.lines.next() {
+    for line in &mut reader.lines {
         reader.line_no += 1;
         println!("{}: {line}", reader.line_no);
     }

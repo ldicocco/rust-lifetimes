@@ -1,7 +1,7 @@
 error[E0515]: cannot return value referencing local variable `sep`
-  --> compile_fail/ch14_one_lifetime.rs:42:5
+  --> compile_fail/ch14_one_lifetime.rs:37:5
    |
-42 |     Fields::new(line, &sep).next().unwrap_or("")
+37 |     Fields::new(line, &sep).next().unwrap_or("")
    |     ^^^^^^^^^^^^^^^^^^----^^^^^^^^^^^^^^^^^^^^^^
    |     |                 |
    |     |                 `sep` is borrowed here

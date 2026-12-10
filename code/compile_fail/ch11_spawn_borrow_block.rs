@@ -2,7 +2,6 @@
 //! An async block that borrows a local cannot be spawned: the executor may
 //! poll it after the function has returned.
 
-use std::future::Future;
 use std::pin::Pin;
 
 type Task = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;

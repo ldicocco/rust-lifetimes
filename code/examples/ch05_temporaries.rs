@@ -58,6 +58,7 @@ fn main() {
     // ANCHOR: match
     println!("3. match scrutinee");
     match make("c").len() {
+        0 => println!("  in the arm for 0"),
         n => println!("  in the arm, n = {n}"),
     }
     println!("  after the match");

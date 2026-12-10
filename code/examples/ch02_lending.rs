@@ -22,20 +22,17 @@ impl<'src> Normalizer<'src> {
 
     /// The line borrows from `self.buffer`, which the next call overwrites.
     fn next_line(&mut self) -> Option<&str> {
-        loop {
-            let raw = self.lines.next()?;
-            if raw.trim().is_empty() {
-                continue;
+        let raw = self.lines.find(|line| !line.trim().is_empty())?;
+        self.buffer.clear();
+        for word in raw.split_whitespace() {
+            if !self.buffer.is_empty() {
+                self.buffer.push(' ');
             }
-            self.buffer.clear();
-            for (i, word) in raw.split_whitespace().enumerate() {
-                if i > 0 {
-                    self.buffer.push(' ');
-                }
-                self.buffer.push_str(&word.to_lowercase());
-            }
-            return Some(&self.buffer);
+            // Lowercased straight into the buffer: no new `String` per word.
+            let lowercase = word.chars().flat_map(char::to_lowercase);
+            self.buffer.extend(lowercase);
         }
+        Some(&self.buffer)
     }
 }
 // ANCHOR_END: normalizer

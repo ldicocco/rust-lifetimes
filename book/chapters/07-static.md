@@ -116,7 +116,7 @@ choice: a global has no shorter region to borrow from.
 
 ### Constant promotion
 
-The second source is less visible. When you write `&` in front of a *constant
+The third source is less visible. When you write `&` in front of a *constant
 expression* inside a function, the compiler can store the value in static memory
 instead of in a temporary on the stack, and give you a `&'static` reference to
 it. This is called *constant promotion*:
@@ -139,55 +139,86 @@ literals.
 Promotion has limits, though. The value must be a constant, and it must not have a
 destructor or interior mutability: a promoted value is shared by every call of
 the function, so it must be something that can neither be dropped nor changed.
-The program `code/compile_fail/ch07_not_promoted.rs` tries both:
+The program `code/compile_fail/ch07_not_promoted.rs` borrows two `const` items:
+both are constants, but the first has a destructor and the second interior
+mutability:
 
 ```rust
+const EMPTY: String = String::new();
+const COUNTER: Cell<u32> = Cell::new(0);
+
 pub fn empty_name() -> &'static String {
-    &String::new() // `String` has a destructor: not promoted
+    &EMPTY // `String` has a destructor: not promoted
 }
 
 pub fn counter() -> &'static Cell<u32> {
-    &Cell::new(0) // interior mutability: not promoted
+    &COUNTER // interior mutability: not promoted
 }
 ```
 
-The compiler rejects both functions with the same error:
+rustc is also stricter than the word "constant" suggests: it never promotes a
+function call, not even a call to a `const fn` that could run at compile time.
+The same file shows that too:
+
+```rust
+const fn answer() -> u32 {
+    42
+}
+
+pub fn answer_ref() -> &'static u32 {
+    &answer() // a function call: not promoted, although `answer` is a `const fn`
+}
+```
+
+The compiler rejects all three functions with the same error:
 
 ```text
 error[E0515]: cannot return reference to temporary value
- --> compile_fail/ch07_not_promoted.rs:9:5
-  |
-9 |     &String::new() // `String` has a destructor: not promoted
-  |     ^-------------
-  |     ||
-  |     |temporary value created here
-  |     returns a reference to data owned by the current function
-
-error[E0515]: cannot return reference to temporary value
   --> compile_fail/ch07_not_promoted.rs:13:5
    |
-13 |     &Cell::new(0) // interior mutability: not promoted
-   |     ^------------
+13 |     &EMPTY // `String` has a destructor: not promoted
+   |     ^-----
+   |     ||
+   |     |temporary value created here
+   |     returns a reference to data owned by the current function
+
+error[E0515]: cannot return reference to temporary value
+  --> compile_fail/ch07_not_promoted.rs:17:5
+   |
+17 |     &COUNTER // interior mutability: not promoted
+   |     ^-------
+   |     ||
+   |     |temporary value created here
+   |     returns a reference to data owned by the current function
+
+error[E0515]: cannot return reference to temporary value
+  --> compile_fail/ch07_not_promoted.rs:27:5
+   |
+27 |     &answer() // a function call: not promoted, although `answer` is a `const fn`
+   |     ^--------
    |     ||
    |     |temporary value created here
    |     returns a reference to data owned by the current function
 ```
 
 Read the first diagnostic label by label. "Temporary value created here" points
-at `String::new()`: the value is an ordinary temporary, not a promoted constant.
-"Returns a reference to data owned by the current function" points at the `&`:
-the reference would outlive the temporary, which is dropped when the function
-returns. Error E0515 is the general "returning a reference to a local" error,
-which Chapter 5 covers in detail; here it tells you that promotion did not
-happen. If you really need a `&'static String`, declare a `static` item, as
-`GREETING` does above. More often, the right answer is to return an owned
-`String`.
+at `EMPTY`: using a `const` copies its value into a new temporary, and since a
+`String` has a destructor, the temporary is not promoted. "Returns a reference to
+data owned by the current function" points at the `&`: the reference would
+outlive the temporary, which is dropped when the function returns. Error E0515 is
+the general "returning a reference to a local" error, which Chapter 5 covers in
+detail; here it tells you that promotion did not happen. Written in a function
+body, `&String::new()` and `&Cell::new(0)` break two rules at once: they are
+function calls, and their values have a destructor or interior mutability. If you
+really need a `&'static String`, declare a `static` item, as `GREETING` does
+above: a `static` has an address of its own, a `const` does not. More often, the
+right answer is to return an owned `String`.
 
 ### Leaking
 
-The third source turns heap data into static data, by giving up on ever freeing
-it. `Box::leak`, `String::leak` and `Vec::leak` consume an owning value and
-return a reference to its contents:
+The fourth source turns heap data into static data, by giving up on ever
+freeing it. `Box::leak`, `String::leak` and `Vec::leak` consume an owning value
+and return a reference to its contents:
 
 ```rust
 fn leaked(name: String) -> &'static str {
@@ -214,7 +245,8 @@ Here are the first four sources at work:
 ```rust
 let literal: &'static str = "a literal";
 let empty: &'static String = &GREETING;
-let label: &'static str = leaked(format!("{}-{}", "worker", 7));
+let id = 7;
+let label: &'static str = leaked(format!("worker-{id}"));
 println!("literal:  {literal}");
 println!("static:   {BANNER} and {empty:?}");
 println!("const:    {LIMITS:?}");
@@ -450,11 +482,11 @@ ch07_static_table::main::{{closure}}
 ```
 
 The output contains a small lesson of its own. `std::any::type_name` prints
-`&str` for a `&'static str` and `Box<dyn core::error::Error>` without the
-`+ 'static`: lifetimes are erased before the program runs (Chapter 1), so the
-running program cannot even name them. Keep this in mind; it explains the `Any`
-rule below. (The exact text of `type_name` is not guaranteed and is meant for
-diagnostics only.)
+`&str` for a `&'static str` and `alloc::boxed::Box<dyn core::error::Error>`
+without the `+ 'static`: lifetimes are erased before the program runs
+(Chapter 1), so the running program cannot even name them. Keep this in mind; it
+explains the `Any` rule below. (The exact text of `type_name` is not guaranteed
+and is meant for diagnostics only.)
 
 Every "no" row is in `code/compile_fail/ch07_static_table_no.rs`:
 
@@ -539,13 +571,13 @@ help: to force the closure to take ownership of `words` (and any other reference
 Error E0373 is reported for a closure (or an `async` block) that captures a local
 variable by reference and must outlive the function. The closure uses `words`
 only through a `&self` method (`len`), so it captures `words` by reference, and
-its type holds a borrow of a local: it is not `'static`. The first label, "may outlive borrowed value
-`words`", says why that is a problem; the note "function requires argument type
-to outlive `'static`" says who demands it (`spawn`). The help is right this time:
-with `move`, the closure takes ownership of the vector, its type holds no borrow,
-and the program compiles. Notice also that the `join` on the next line changes
-nothing. The compiler checks the call to `spawn` against the signature of `spawn`,
-not against what you do afterward.
+its type holds a borrow of a local: it is not `'static`. The first label, "may
+outlive borrowed value `words`", says why that is a problem; the note "function
+requires argument type to outlive `'static`" says who demands it (`spawn`). The
+help is right this time: with `move`, the closure takes ownership of the vector,
+its type holds no borrow, and the program compiles. Notice also that the `join`
+on the next line changes nothing. The compiler checks the call to `spawn` against
+the signature of `spawn`, not against what you do afterward.
 
 The help is not always right, because `move` only moves what the closure
 captures, and sometimes that is already a reference. The program
@@ -646,7 +678,7 @@ may borrow anything that outlives the call:
 // 3. Borrow: every thread spawned in the scope is joined before `scope`
 //    returns, so the closures may borrow `words`.
 let (total, longest) = thread::scope(|s| {
-    let total = s.spawn(|| words.iter().map(|w| w.len()).sum::<usize>());
+    let total = s.spawn(|| words.iter().map(String::len).sum::<usize>());
     let longest = s.spawn(|| words.iter().max_by_key(|w| w.len()).unwrap());
     (total.join().unwrap(), longest.join().unwrap())
 });
@@ -663,13 +695,14 @@ still mine: ["alpha", "beta", "gamma"]
 
 The signature says the same thing in lifetimes. The bounds of `Scope::spawn`
 are `F: FnOnce() -> T + Send + 'scope` and `T: Send + 'scope`, where the
-lifetime `'scope` is the region of the call to `thread::scope`. The data the closures borrow lives in a
-longer region (the standard library calls it `'env`), so the borrows satisfy
-`'scope`. A scoped thread can even *return* a borrow: `longest` is a `&String`
-pointing into `words`, and it is still usable after the scope ends. And `words`
-is still owned by `main` at the end. Why `thread::scope` takes a closure instead of
-returning a guard that joins on drop is a story about leaks, told in Chapter 13;
-why async runtimes cannot easily offer the same thing is told in Chapter 11.
+lifetime `'scope` is the region of the call to `thread::scope`. The data the
+closures borrow lives in a longer region (the standard library calls it `'env`),
+so the borrows satisfy `'scope`. A scoped thread can even *return* a borrow:
+`longest` is a `&String` pointing into `words`, and it is still usable after the
+scope ends. And `words` is still owned by `main` at the end. Why `thread::scope`
+takes a closure instead of returning a guard that joins on drop is a story about
+leaks, told in Chapter 13; why async runtimes cannot easily offer the same thing
+is told in Chapter 11.
 
 ### `Any` and `TypeId`
 
@@ -1012,7 +1045,7 @@ apart:
 |---|---|
 | "`T: 'static` means the value lives for the whole program." | It restricts the type. A `String` local to one function is `'static`, and it is dropped as usual (`ch07_static_type_dropped`). |
 | "`&'static T` and `T: 'static` are the same thing." | The first is a reference to data that lives until the program ends; the second says that a type holds no borrow that can expire. |
-| "`'static` data is in the executable." | Only literals and constant data are. Leaked buffers and `OnceLock` contents live on the heap. |
+| "`'static` data is in the executable." | Only literals, promoted constants and `static` items are. Leaked buffers are on the heap, and so is what a global owns, such as the buffer of a `String` in a `OnceLock`. |
 | "The compiler wants `'static`, so I'll write `&'static` on my parameter." | That forces every caller to supply a literal or leaked data. Find the API that asked for `'static` and give it owned data. |
 | "Leak it; it's only a small `String`." | Leaking per call is an unbounded memory leak. Leak only data that lives until exit anyway. |
 | "`struct Config { name: &'static str }` is flexible." | It accepts only literals and leaked strings. Use `String`, `Arc<str>`, `Cow<'static, str>` or a lifetime parameter (Chapter 14). |
@@ -1141,7 +1174,8 @@ parameter does the same. Check the fix from the caller's side too.
   meanings.
 - `&'static T` is a reference whose referent stays valid until the program ends.
   It comes from literals, `static` and `const` items, constant promotion
-  (constant values with no destructor and no interior mutability), leaking
+  (constant values with no destructor and no interior mutability, written without
+  a function call), leaking
   (`Box::leak`, `String::leak`), and globals initialized at run time (`OnceLock`,
   `LazyLock`).
 - `T: 'static` is a bound on a type: every borrow inside `T` is valid until the
@@ -1175,8 +1209,8 @@ parameter does the same. Check the fix from the caller's side too.
    ```
 
    *Hint:* two of them are references to promoted constants. A local variable is
-   never promoted, and neither is a value with a destructor (the last call is
-   E0716, "temporary value dropped while borrowed", which Chapter 5 explains).
+   never promoted, and neither is a function call (the last call is E0716,
+   "temporary value dropped while borrowed", which Chapter 5 explains).
 
 2. Rewrite `count_in_background` from `ch07_spawn_param.rs` so that it compiles
    without changing its signature and without cloning the strings.

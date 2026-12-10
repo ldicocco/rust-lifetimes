@@ -2,7 +2,6 @@
 //! A future holds the borrows of its arguments until it completes, not until
 //! the call returns.
 
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 

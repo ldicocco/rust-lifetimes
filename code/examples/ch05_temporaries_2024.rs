@@ -38,7 +38,7 @@ impl<'a> Lines<'a> {
     }
 
     fn first(&self) -> Option<&'a str> {
-        self.lines.first().map(|line| line.as_str())
+        self.lines.first().map(String::as_str)
     }
 }
 

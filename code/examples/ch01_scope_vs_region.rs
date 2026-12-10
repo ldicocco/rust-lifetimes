@@ -10,7 +10,7 @@ fn main() {
     let key = &config[..4]; // the borrow is created
     println!("key: {key}"); // last use of `key`: the borrow's region ends here
 
-    let moved = config; // fine: no borrow of `config` is live any more
+    let moved = config; // fine: no borrow of `config` is live anymore
     println!("moved: {moved}");
 } // `key` and `moved` go out of scope here
 // ANCHOR_END: scopes

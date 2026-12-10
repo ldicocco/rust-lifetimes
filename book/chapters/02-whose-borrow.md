@@ -331,20 +331,17 @@ impl<'src> Normalizer<'src> {
 
     /// The line borrows from `self.buffer`, which the next call overwrites.
     fn next_line(&mut self) -> Option<&str> {
-        loop {
-            let raw = self.lines.next()?;
-            if raw.trim().is_empty() {
-                continue;
+        let raw = self.lines.find(|line| !line.trim().is_empty())?;
+        self.buffer.clear();
+        for word in raw.split_whitespace() {
+            if !self.buffer.is_empty() {
+                self.buffer.push(' ');
             }
-            self.buffer.clear();
-            for (i, word) in raw.split_whitespace().enumerate() {
-                if i > 0 {
-                    self.buffer.push(' ');
-                }
-                self.buffer.push_str(&word.to_lowercase());
-            }
-            return Some(&self.buffer);
+            // Lowercased straight into the buffer: no new `String` per word.
+            let lowercase = word.chars().flat_map(char::to_lowercase);
+            self.buffer.extend(lowercase);
         }
+        Some(&self.buffer)
     }
 }
 ```
@@ -608,6 +605,7 @@ enum Token<'src> {
     Equals,
 }
 
+#[derive(Debug)]
 enum LexError<'src> {
     BadWord { word: &'src str, position: usize },
 }
@@ -630,25 +628,43 @@ fn tokenize<'src>(line: &'src str) -> Result<Vec<Token<'src>>, LexError<'src>> {
 }
 ```
 
+Both types implement `Display`, so that `main` can print them, and `LexError`
+also implements `std::error::Error`, as an error type should. The `'_` in their
+`impl` headers is the one we used for the parser's `Display` implementation:
+
+```rust
+impl fmt::Display for Token<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Token::Key(key) => write!(f, "key {key:?}"),
+            Token::Number(n) => write!(f, "number {n}"),
+            Token::Equals => f.write_str("equals"),
+        }
+    }
+}
+
+impl fmt::Display for LexError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let LexError::BadWord { word, position } = self; // the only variant
+        write!(f, "bad word {word:?} at position {position}")
+    }
+}
+
+impl Error for LexError<'_> {}
+```
+
+`main` tokenizes two lines, one valid and one with a bad word:
+
 ```rust
 fn main() {
     let config = String::from("port = 8080\nname = ???");
     for line in config.lines() {
         match tokenize(line) {
             Ok(tokens) => {
-                let shown: Vec<String> = tokens
-                    .iter()
-                    .map(|token| match token {
-                        Token::Key(key) => format!("key {key:?}"),
-                        Token::Number(n) => format!("number {n}"),
-                        Token::Equals => "equals".to_string(),
-                    })
-                    .collect();
+                let shown: Vec<String> = tokens.iter().map(Token::to_string).collect();
                 println!("{}", shown.join(", "));
             }
-            Err(LexError::BadWord { word, position }) => {
-                println!("bad word {word:?} at position {position}")
-            }
+            Err(error) => println!("{error}"),
         }
     }
     // A variant without a borrow still has the type's lifetime parameter,
@@ -668,8 +684,8 @@ Three things are worth noticing.
 
 **The signature ties everything to the input.** The return type of `tokenize`
 mentions `'src` twice, in `Vec<Token<'src>>` and in `LexError<'src>`: both the
-tokens and the error borrow from `line`, and from nothing else. The key `"port"` and the bad word `"???"`
-are slices of the input, not copies.
+tokens and the error borrow from `line`, and from nothing else. The key `"port"`
+and the bad word `"???"` are slices of the input, not copies.
 
 **The parameter belongs to the type, not to the variant.** `Token::Number(8080)`
 and `Token::Equals` hold no reference, but their type is still `Token<'src>`, and
@@ -681,7 +697,7 @@ can be given any lifetime at all, including `Token<'static>`.
 **An error that borrows is cheap and precise, and limited.** `LexError<'src>`
 points at the offending word without allocating. The price is that the error
 cannot outlive the input: it cannot be returned from a function that owns the
-line, or stored after the input is dropped. Even with an implementation of
+line, or stored after the input is dropped. Although it implements
 `std::error::Error`, it cannot be converted into a `Box<dyn std::error::Error>`
 unless the input is `'static`, because of a hidden `'static` bound that Chapter 8
 explains; Chapter 14 discusses errors that borrow versus errors that own.
@@ -858,17 +874,14 @@ struct Fields<'src> {
 
 impl<'src> Source<'src> for Fields<'src> {
     fn next_piece(&mut self) -> Option<&'src str> {
-        let rest = self.rest?;
-        match rest.split_once(',') {
-            Some((head, tail)) => {
-                self.rest = Some(tail);
-                Some(head.trim())
-            }
-            None => {
-                self.rest = None;
-                Some(rest.trim())
-            }
-        }
+        let rest = self.rest.take()?; // leaves `None` behind: no more fields
+        let field = if let Some((head, tail)) = rest.split_once(',') {
+            self.rest = Some(tail);
+            head
+        } else {
+            rest // the last field
+        };
+        Some(field.trim())
     }
 }
 ```
@@ -885,11 +898,8 @@ struct Defaults {
 
 impl<'a> Source<'a> for Defaults {
     fn next_piece(&mut self) -> Option<&'a str> {
-        if self.left == 0 {
-            return None;
-        }
-        self.left -= 1;
-        Some("default")
+        self.left = self.left.checked_sub(1)?;
+        Some("default") // a `&'static str`, used as a `&'a str`
     }
 }
 ```
@@ -959,10 +969,11 @@ error[E0499]: cannot borrow `*source` as mutable more than once at a time
    |     ------ returning this value requires that `*source` is borrowed for `'1`
 ```
 
-This diagnostic introduces two new labels. On line 10, the compiler names the
-elided lifetime of `source` `'1`. On line 15, "returning this value requires that
-`*source` is borrowed for `'1`": the return type `Vec<&str>` has the elided
-lifetime `'1` too, so every piece pushed into `pieces` must be valid for `'1`.
+On line 10, the compiler names the elided lifetime of `source` `'1`, as it named
+the lifetime of `&mut self` in `ch02_lending_promise.rs`. The other two labels
+are new. On line 15, "returning this value requires that `*source` is borrowed
+for `'1`": the return type `Vec<&str>` has the elided lifetime `'1` too, so
+every piece pushed into `pieces` must be valid for `'1`.
 Each piece comes from a call `source.next_piece()` that borrows `*source` (the
 value behind the reference); since the piece borrows from that call's borrow,
 the borrow must last for all of `'1`, which extends past the end of the
@@ -1180,9 +1191,9 @@ lifetime is a property of the type, and every value of the type is subject to it
 3. Change `Normalizer` so that it implements `Iterator<Item = String>`. What
    changes for the caller, and what does it cost? Compare with
    `std::io::BufRead::lines`.
-   *Hint:* `kept.push(line.to_owned())` disappears, and so does the reuse of the
-   buffer: there is now one allocation per line, even for lines the caller only
-   prints.
+   *Hint:* the `to_owned` in `kept.push(line.to_owned())` disappears, and so does
+   the reuse of the buffer: there is now one allocation per line, even for lines
+   the caller only prints.
 
 4. A `Replace<'a>` struct holds a text, a pattern and a replacement, all as
    `&'a str`, and has a method `fn first_match(&self) -> Option<&'a str>` that

@@ -1,2 +1,2 @@
 <direct> <lit> <tuple> <array>
-<block> <else> <no> Some("<variant>")
+<block> <else> <other> Some("<variant>")

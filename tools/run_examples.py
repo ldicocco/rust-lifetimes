@@ -34,6 +34,8 @@ Usage:
     tools/run_examples.py --compile-fail   # only the programs that must be rejected
     tools/run_examples.py --tests          # also run `cargo test` for every package
     tools/run_examples.py --only ch07 --bless
+    RUSTUP_TOOLCHAIN=1.99.0 tools/run_examples.py --ignore-rust-version
+                                           # compare with an older compiler
 
 Honours CARGO_TARGET_DIR.
 """
@@ -41,6 +43,7 @@ Honours CARGO_TARGET_DIR.
 from __future__ import annotations
 
 import argparse
+import difflib
 import functools
 import os
 import re
@@ -138,28 +141,25 @@ def cargo_env() -> dict:
     return env
 
 
-def run_rust(prog: Program, bless: bool) -> Result:
+def run_rust(prog: Program, bless: bool, cargo_flags: list[str]) -> Result:
     t0 = time.time()
-    pkg_args = [] if prog.root_package else ["-p", prog.package]
-    if prog.mode == "build-only":
-        cmd = ["cargo", "build", "-q", *pkg_args, "--example", prog.name]
-        res = subprocess.run(cmd, cwd=RUST, capture_output=True, text=True, env=cargo_env())
-        ok = res.returncode == 0
-        return Result("rust", prog.name, ok, "" if ok else res.stderr[-3000:], time.time() - t0)
-    if prog.mode != "run":
+    if prog.mode not in ("run", "build-only"):
         return Result("rust", prog.name, False, f"unknown harness mode '{prog.mode}'")
-    build = subprocess.run(
-        ["cargo", "build", "-q", *pkg_args, "--example", prog.name],
-        cwd=RUST, capture_output=True, text=True, env=cargo_env(),
-    )
+    pkg_args = [] if prog.root_package else ["-p", prog.package]
+    target = [*pkg_args, "--example", prog.name, *cargo_flags]
+    build = subprocess.run(["cargo", "build", "-q", *target],
+                           cwd=RUST, capture_output=True, text=True, env=cargo_env())
     if build.returncode != 0:
         return Result("rust", prog.name, False, build.stderr[-3000:], time.time() - t0)
     if build.stderr.strip():
         # Warnings: the book's examples must have none.
-        return Result("rust", prog.name, False, "compiler warnings:\n" + build.stderr[-3000:])
+        return Result("rust", prog.name, False, "compiler warnings:\n" + build.stderr[-3000:],
+                      time.time() - t0)
+    if prog.mode == "build-only":
+        return Result("rust", prog.name, True, "", time.time() - t0)
     timeout = float(prog.opts.get("timeout", 60))
     args = shlex.split(prog.opts.get("args", ""))
-    cmd = ["cargo", "run", "-q", *pkg_args, "--example", prog.name, "--", *args]
+    cmd = ["cargo", "run", "-q", *target, "--", *args]
     try:
         res = subprocess.run(cmd, cwd=RUST, capture_output=True, text=True,
                              env=cargo_env(), timeout=timeout)
@@ -182,8 +182,6 @@ def run_rust(prog: Program, bless: bool) -> Result:
 
 
 def diff(expected: str, actual: str) -> str:
-    import difflib
-
     lines = difflib.unified_diff(expected.splitlines(), actual.splitlines(),
                                  "snapshot", "actual", lineterm="", n=2)
     return "output differs from snapshot:\n" + "\n".join(list(lines)[:40])
@@ -264,7 +262,7 @@ def run_compile_fail(path: Path, bless: bool, codes_only: bool) -> Result:
 # package tests
 # --------------------------------------------------------------------------------------
 
-def run_tests() -> list[Result]:
+def run_tests(cargo_flags: list[str]) -> list[Result]:
     results = []
     pkgs = [package_name(RUST)]
     crates = RUST / "crates"
@@ -272,7 +270,7 @@ def run_tests() -> list[Result]:
         pkgs += [package_name(c) for c in sorted(crates.iterdir()) if (c / "Cargo.toml").exists()]
     for pkg in pkgs:
         t0 = time.time()
-        res = subprocess.run(["cargo", "test", "-q", "-p", pkg], cwd=RUST,
+        res = subprocess.run(["cargo", "test", "-q", "-p", pkg, *cargo_flags], cwd=RUST,
                              capture_output=True, text=True, env=cargo_env())
         ok = res.returncode == 0
         results.append(Result("test", pkg, ok, "" if ok else (res.stdout + res.stderr)[-3000:],
@@ -311,7 +309,11 @@ def main() -> int:
     ap.add_argument("--bless", action="store_true", help="rewrite output and diagnostic snapshots")
     ap.add_argument("--codes-only", action="store_true",
                     help="compile-fail: check error codes and texts but not the diagnostic snapshot")
+    ap.add_argument("--ignore-rust-version", action="store_true",
+                    help="build the examples even with a compiler older than the "
+                         "package's rust-version (to compare compilers)")
     a = ap.parse_args()
+    cargo_flags = ["--ignore-rust-version"] if a.ignore_rust_version else []
     everything = not (a.rust or a.compile_fail)
     results: list[Result] = []
 
@@ -319,7 +321,7 @@ def main() -> int:
         for prog in discover_rust():
             if not selected(prog.name, a.only):
                 continue
-            r = run_rust(prog, a.bless)
+            r = run_rust(prog, a.bless, cargo_flags)
             results.append(r)
             report(r)
     if a.compile_fail or everything:
@@ -330,7 +332,7 @@ def main() -> int:
             results.append(r)
             report(r)
     if a.tests:
-        for r in run_tests():
+        for r in run_tests(cargo_flags):
             results.append(r)
             report(r)
 

@@ -3,9 +3,10 @@
 Pipeline per chapter:
     book/src/NN-x.md --(expand includes)--> book/.build/NN-x.md
                      --(pandoc + tools/pandoc/filters.lua)--> book/.build/NN-x.typ
-                     --(typst + tools/typst/book.typ)--> book/chapters/NN-x.pdf
-and the whole book is assembled from the same Typst fragments into
-book/Rust-Lifetimes.pdf.
+and the whole book is assembled from those Typst fragments
+(typst + tools/typst/book.typ) into book/Rust-Lifetimes.pdf. On request, single
+chapters are compiled on their own into book/chapters/NN-x.pdf; those files are
+not part of the repository (git ignores them).
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ def to_typst(src_md: Path, stem: str) -> Path:
     )
     # Fragments are `#include`d, and included files do not see the importer's
     # definitions: give each fragment access to the template's blocks.
-    body = fix_math(fix_table_alignment(typ.read_text()))
+    body = fix_table_alignment(typ.read_text())
     typ.write_text('#import "../../tools/typst/book.typ": callout, learn-box\n' + body)
     return typ
 
@@ -72,21 +73,6 @@ def fix_table_alignment(typst: str) -> str:
         return "align: (" + ", ".join(items) + ",)"
 
     return re.sub(r"align: \(((?:auto|left|center|right|,)+)\)", fix, typst)
-
-
-def fix_math(typst: str) -> str:
-    """Restore the linear-logic "with" connective.
-
-    `&` is an alignment point in Typst math, so the Lua filter replaces `\\&` in TeX
-    math with a fullwidth ampersand, which becomes the `amp` symbol here.
-    """
-    amp = "\uff06"
-    # A lone connective ($\mathbin{\&}$) must stay inline: in Typst, spaces just
-    # inside both dollars would turn it into display math.
-    typst = re.sub(r"\$\s*" + amp + r"\s*\$", "$amp$", typst)
-    typst = re.sub(r"(?<=\$)" + amp, "amp med ", typst)
-    typst = re.sub(amp + r"(?=\$)", " med amp", typst)
-    return typst.replace(amp, " med amp med ")
 
 
 def compile_typst(main: Path, pdf: Path) -> None:
@@ -207,43 +193,66 @@ def book_main(entries: list[bb.Entry], typs: dict[str, Path]) -> Path:
     return main
 
 
-def build(entries: list[bb.Entry], only: str | None = None, book: bool = True) -> int:
+def selected(stem: str, only: list[str]) -> bool:
+    """Does a source file match one of the `--only` selectors?
+
+    A number selects that chapter (`7` or `07`, not `70`; `0` is the preface), a
+    letter that appendix (`B`); anything else is a prefix of the file name.
+    """
+    for sel in only:
+        if sel.isdigit():
+            prefix = f"{int(sel):02d}-"
+        elif len(sel) == 1 and sel.isalpha():
+            prefix = f"{sel.upper()}-"
+        else:
+            prefix = sel
+        if stem.startswith(prefix):
+            return True
+    return False
+
+
+def build(entries: list[bb.Entry], only: list[str] | None = None) -> int:
+    """Build the book PDF or, with `only`, the PDFs of the selected chapters."""
     for tool in ("pandoc", "typst"):
         if not shutil.which(tool):
             raise SystemExit(f"{tool} is required")
     bb.cmd_diagrams()
     BUILD.mkdir(parents=True, exist_ok=True)
-    bb.OUT.mkdir(parents=True, exist_ok=True)
+    sources = [e for e in entries if e.kind != "part" and e.file]
+    for e in sources:
+        if not (bb.SRC / e.file).exists():
+            raise SystemExit(f"missing source: book/src/{e.file}")
+    if only:
+        return build_chapters(sources, only)
+    return build_book(entries, sources)
 
+
+def build_chapters(sources: list[bb.Entry], only: list[str]) -> int:
+    # Only the selected chapters are converted: a single-chapter build must not
+    # depend on other chapters, which may be work in progress.
+    chosen = [e for e in sources if selected(Path(e.file).stem, only)]
+    if not chosen:
+        names = ", ".join(Path(e.file).stem for e in sources)
+        raise SystemExit(f"no chapter matches {' '.join(only)}; the chapters are: {names}")
+    bb.OUT.mkdir(parents=True, exist_ok=True)
+    for e in chosen:
+        stem = Path(e.file).stem
+        pdf = bb.OUT / f"{stem}.pdf"
+        compile_typst(chapter_main(e, to_typst(bb.SRC / e.file, stem)), pdf)
+        print(f"pdf: {pdf.relative_to(bb.ROOT)}")
+    return 0
+
+
+def build_book(entries: list[bb.Entry], sources: list[bb.Entry]) -> int:
     typs: dict[str, Path] = {}
     # Part introductions (optional files book/src/part-*.md).
     for e in entries:
         if e.kind == "part" and e.part_intro and (bb.SRC / e.part_intro).exists():
             stem = Path(e.part_intro).stem
             typs[stem] = to_typst(bb.SRC / e.part_intro, stem)
-
-    built = 0
-    for e in entries:
-        if e.kind == "part" or not e.file:
-            continue
-        src = bb.SRC / e.file
-        if not src.exists():
-            print(f"warning: missing {e.file}")
-            continue
+    for e in sources:
         stem = Path(e.file).stem
-        selected = only is None or stem.startswith(only)
-        if not book and not selected:
-            # A single-chapter build must not depend on other chapters, which
-            # may be work in progress.
-            continue
-        typs[stem] = to_typst(src, stem)
-        if selected:
-            pdf = bb.OUT / f"{stem}.pdf"
-            compile_typst(chapter_main(e, typs[stem]), pdf)
-            built += 1
-            print(f"pdf: {pdf.relative_to(bb.ROOT)}")
-    if book:
-        compile_typst(book_main(entries, typs), BOOK_PDF)
-        print(f"pdf: {BOOK_PDF.relative_to(bb.ROOT)}")
-    print(f"built {built} chapter PDF(s)")
+        typs[stem] = to_typst(bb.SRC / e.file, stem)
+    compile_typst(book_main(entries, typs), BOOK_PDF)
+    print(f"pdf: {BOOK_PDF.relative_to(bb.ROOT)}")
     return 0

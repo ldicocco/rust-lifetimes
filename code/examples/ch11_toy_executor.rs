@@ -5,7 +5,6 @@
 //!
 //! Run with: `cargo run --example ch11_toy_executor`
 
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};

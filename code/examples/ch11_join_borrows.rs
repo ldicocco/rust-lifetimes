@@ -56,14 +56,15 @@ async fn join<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {
         {
             out_b = Some(value);
         }
-        if out_a.is_some() && out_b.is_some() {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
+        match (out_a.take(), out_b.take()) {
+            (Some(first), Some(second)) => Poll::Ready((first, second)),
+            not_done => {
+                (out_a, out_b) = not_done; // keep any output that is ready
+                Poll::Pending
+            }
         }
     })
-    .await;
-    (out_a.unwrap(), out_b.unwrap())
+    .await
 }
 // ANCHOR_END: join
 

@@ -1,7 +1,7 @@
 error: implementation of `Fn` is not general enough
-  --> compile_fail/ch09_not_general_closure.rs:13:5
+  --> compile_fail/ch09_not_general_closure.rs:12:5
    |
-13 |     call_on_local(count)
+12 |     call_on_local(count)
    |     ^^^^^^^^^^^^^^^^^^^^ implementation of `Fn` is not general enough
    |
    = note: closure with signature `fn(&'2 str) -> usize` must implement `Fn<(&'1 str,)>`, for any lifetime `'1`...
@@ -12,9 +12,9 @@ help: consider adding an explicit type annotation to the closure's argument
    |                   ++++++
 
 error: implementation of `FnOnce` is not general enough
-  --> compile_fail/ch09_not_general_closure.rs:13:5
+  --> compile_fail/ch09_not_general_closure.rs:12:5
    |
-13 |     call_on_local(count)
+12 |     call_on_local(count)
    |     ^^^^^^^^^^^^^^^^^^^^ implementation of `FnOnce` is not general enough
    |
    = note: closure with signature `fn(&'2 str) -> usize` must implement `FnOnce<(&'1 str,)>`, for any lifetime `'1`...

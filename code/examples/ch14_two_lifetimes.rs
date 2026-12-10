@@ -26,17 +26,12 @@ impl<'line> Iterator for Fields<'line, '_> {
     type Item = &'line str; // fields borrow from the line only
 
     fn next(&mut self) -> Option<&'line str> {
-        let rest = self.rest?;
-        match rest.find(self.sep) {
-            Some(i) => {
-                self.rest = Some(&rest[i + self.sep.len()..]);
-                Some(&rest[..i])
-            }
-            None => {
-                self.rest = None;
-                Some(rest)
-            }
-        }
+        let rest = self.rest.take()?;
+        let Some((field, tail)) = rest.split_once(self.sep) else {
+            return Some(rest); // the last field
+        };
+        self.rest = Some(tail);
+        Some(field)
     }
 }
 // ANCHOR_END: fields

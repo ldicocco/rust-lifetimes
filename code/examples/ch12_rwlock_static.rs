@@ -15,7 +15,7 @@ fn rwlock_demo() {
         let can_write = config.try_write().is_ok(); // a writer must wait
         println!("readers: {first} and {second}; can write: {can_write}");
     } // both read guards dropped
-    config.write().unwrap().replace_range(8.., "true");
+    *config.write().unwrap() = String::from("verbose=true");
     println!("after writing: {}", config.read().unwrap());
 }
 // ANCHOR_END: rwlock
@@ -39,5 +39,5 @@ fn main() {
     log("started");
     log("loaded config");
     let entries = log_entries();
-    println!("log: {:?}", *entries);
+    println!("log: {entries:?}");
 }

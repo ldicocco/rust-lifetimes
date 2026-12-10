@@ -154,8 +154,9 @@ help: consider creating a fresh reborrow of `words` here
 
 `T` is inferred as `&mut Vec<String>`, and the reference is moved into the first
 call. This time the compiler suggests the fix itself: "consider creating a fresh
-reborrow of `words` here", that is, `passthrough(&mut *words)`, which is what
-`ch05_reborrow.rs` does:
+reborrow of `words` here", that is, `passthrough(&mut *words)` in the first call.
+`ch05_reborrow.rs` applies it; the second call is the last use of `words`, so it
+may keep the move:
 
 ```rust
 fn passthrough<T>(value: T) -> T {
@@ -164,7 +165,7 @@ fn passthrough<T>(value: T) -> T {
 
 fn generic_call(words: &mut Vec<String>) {
     passthrough(&mut *words).push(String::from("zeta")); // explicit reborrow
-    passthrough(&mut *words).push(String::from("eta"));
+    passthrough(words).push(String::from("eta")); // the last use may move `words`
 }
 ```
 
@@ -209,7 +210,8 @@ Here the note points in an unhelpful direction: changing `bump` to take a
 reference to the `Option` would work, but it changes the function's contract for
 every caller. The local fix is to reborrow what is inside the `Option`:
 `counter.as_deref_mut()` borrows `counter` for a moment and returns a new
-`Option<&mut u32>` that reborrows the same `u32`:
+`Option<&mut u32>` that reborrows the same `u32`. As before, the last call may
+move `counter` itself:
 
 ```rust
 fn bump(counter: Option<&mut u32>) {
@@ -220,7 +222,7 @@ fn bump(counter: Option<&mut u32>) {
 
 fn bump_twice(mut counter: Option<&mut u32>) {
     bump(counter.as_deref_mut()); // reborrow what is inside the `Option`
-    bump(counter.as_deref_mut());
+    bump(counter); // the last use may move `counter`
 }
 ```
 
@@ -291,7 +293,7 @@ Yet this compiles (`code/examples/ch05_two_phase.rs`):
 let mut lengths = vec![3, 1];
 lengths.push(lengths.len()); // `&mut lengths` reserved, `lengths.len()` reads
 
-let mut ids: HashMap<String, usize> = HashMap::new();
+let mut ids = BTreeMap::new();
 ids.insert(String::from("alpha"), ids.len());
 ids.insert(String::from("beta"), ids.len());
 
@@ -304,7 +306,7 @@ lengths.push(*first); // `*first` is copied out before the push is activated
 
 ```text
 lengths = [3, 1, 2, 3, 4]
-ids = [("alpha", 0), ("beta", 1)]
+ids = {"alpha": 0, "beta": 1}
 text = abAB
 total = Total(10)
 ```
@@ -316,13 +318,12 @@ the borrow behaves like a shared borrow, so other code may read the value but
 not modify it. In `lengths.push(lengths.len())`, the read happens during the
 reservation, finishes, and only then is the borrow activated.
 
-The last two lines of the listing show what "finishes" means. In
-`text.push_str(&text.to_uppercase())`, the shared borrow `&text` is used by
-`to_uppercase`, which returns a new `String`; the argument passed to `push_str`
-borrows that new string, not `text`. In `lengths.push(*first)`, the expression
-`*first` copies the number out of the vector during the reservation, and `first`
-is never used again. In both cases no shared borrow of the receiver is live when
-the mutable one is activated.
+The last two examples in the listing show what "finishes" means. In
+`text.push_str(&text.to_uppercase())`, the shared borrow of `text` is used by
+`to_uppercase`, which returns a new `String`; the `&` borrows that new string,
+not `text`. In `lengths.push(*first)`, the expression `*first` copies the number
+out of the vector during the reservation, and `first` is never used again. In both
+cases no shared borrow of the receiver is live when the mutable one is activated.
 
 The rustc development guide lists the three places where two-phase borrows are
 created:
@@ -414,9 +415,9 @@ error[E0502]: cannot borrow `text` as mutable because it is also borrowed as imm
 "immutable borrow later used by call" is the key label: the shared borrow is
 passed *into* the call, so it overlaps the activated mutable borrow. `push_str`
 may reallocate the buffer that `&text` points to while reading from it, so this
-is a real bug, not a limitation. The fix is to make the argument independent of `text`, as
-`to_uppercase()` did above (or `text.clone()`, or `text.repeat(2)` instead of the
-whole call).
+is a real bug, not a limitation. The fix is to make the argument independent of
+`text`, as `to_uppercase()` did above (or `text.clone()`, or `text.repeat(2)`
+instead of the whole call).
 
 ## Splitting borrows
 
@@ -574,9 +575,10 @@ construction or by a check at run time:
 
 ```rust
 fn swap_ends(words: &mut [String]) {
-    let last = words.len() - 1;
     let (head, tail) = words.split_at_mut(1); // [0, 1) and [1, len)
-    std::mem::swap(&mut head[0], &mut tail[last - 1]);
+    if let Some(last) = tail.last_mut() {
+        std::mem::swap(&mut head[0], last);
+    }
 }
 
 fn swap_first_two(words: &mut [String]) {
@@ -615,8 +617,7 @@ a value while a borrow of it is still going to be used
 pub fn parse_setting() -> Vec<String> {
     let line = String::from("timeout=30");
     let key = line.split('=').next().unwrap_or("");
-    let mut lines = Vec::new();
-    lines.push(line); // moves `line` into the vector
+    let lines = vec![line]; // moves `line` into the vector
     println!("key: {key}");
     lines
 }
@@ -624,21 +625,20 @@ pub fn parse_setting() -> Vec<String> {
 
 ```text
 error[E0505]: cannot move out of `line` because it is borrowed
-  --> compile_fail/ch05_move_while_borrowed.rs:10:16
+  --> compile_fail/ch05_move_while_borrowed.rs:9:22
    |
  7 |     let line = String::from("timeout=30");
    |         ---- binding `line` declared here
  8 |     let key = line.split('=').next().unwrap_or("");
    |               ---- borrow of `line` occurs here
- 9 |     let mut lines = Vec::new();
-10 |     lines.push(line); // moves `line` into the vector
-   |                ^^^^ move out of `line` occurs here
-11 |     println!("key: {key}");
+ 9 |     let lines = vec![line]; // moves `line` into the vector
+   |                      ^^^^ move out of `line` occurs here
+10 |     println!("key: {key}");
    |                     --- borrow later used here
 ```
 
 The four labels form a timeline: where `line` was declared, where it was borrowed
-(`line.split('=')` returns slices of `line`, so `key` borrows it), where it was
+(`line.split('=')` yields slices of `line`, so `key` borrows it), where it was
 moved (into the vector), and where the borrow is used later (the `println!`).
 The error exists only because of the last label: delete the `println!` and the
 program compiles, because `key` is dead before the move.
@@ -651,8 +651,7 @@ the last use. Or stop borrowing: give `key` its own copy, which is what
 fn parse_setting() -> (String, Vec<String>) {
     let line = String::from("timeout=30");
     let key = line.split('=').next().unwrap_or("").to_owned(); // an owned copy
-    let mut lines = Vec::new();
-    lines.push(line); // fine: `key` does not borrow `line`
+    let lines = vec![line]; // fine: `key` does not borrow `line`
     (key, lines)
 }
 ```
@@ -664,8 +663,8 @@ move.
 
 A function cannot return a borrow of data it owns, because that data is dropped
 when the function returns. The compiler has two wordings for this error,
-depending on whether you return the reference directly or a value that contains
-one; `code/compile_fail/ch05_return_local.rs` shows both (two functions, one
+depending on whether you return a borrow of the local directly or a value derived
+from one; `code/compile_fail/ch05_return_local.rs` shows both (two functions, one
 error each):
 
 ```rust
@@ -808,11 +807,11 @@ println!("  after the let, len = {len}");
   after the let, len = 1
 ```
 
-The `Noisy` is created, `len` reads it, and it is dropped at the `;` of the `let`,
-before the next statement. `len` is a `usize`, so nothing refers to the dropped
-value, and all is well. In `ch05_temporary_dropped.rs`, the result of `as_str()`
-was a reference into the temporary: same timing, but now a dangling reference,
-and the compiler rejects it.
+The `Noisy` is created, the method `len` reads it, and it is dropped at the `;` of
+the `let`, before the next statement. The variable `len` is a `usize`, so nothing
+refers to the dropped value, and all is well. In `ch05_temporary_dropped.rs`, the
+result of `as_str()` was a reference into the temporary: same timing, but now a
+dangling reference, and the compiler rejects it.
 
 ### Temporary lifetime extension
 
@@ -849,23 +848,23 @@ let pair = (&load("tuple"), 1); // element of a tuple
 let list = [&load("array")]; // element of an array
 let block = { &load("block") }; // tail of a block
 let branch = if quiet { &load("then") } else { &load("else") }; // branches
-let arm = match quiet {
-    true => &load("yes"),
-    false => &load("no"), // arms of a `match`
+let arm = match level {
+    0 => &load("zero"),
+    _ => &load("other"), // arms of a `match`
 };
 let wrapped = Some(&load("variant")); // tuple-variant constructor
 ```
 
 ```text
 <direct> <lit> <tuple> <array>
-<block> <else> <no> Some("<variant>")
+<block> <else> <other> Some("<variant>")
 ```
 
 Extension goes through the operand of `&`, the fields of struct, tuple and array
 expressions, the tail of a block, the branches of `if` and `match`, and (since Rust
-1.89) the arguments of a tuple-struct or enum-variant constructor such as `Some`.
-It does not go through a method call or a function call, because the compiler
-cannot know what the function does with the reference. That is why
+1.89) the arguments of a tuple-struct or tuple-variant constructor such as `Some`.
+It does not go through any other function call, or through a method call, because
+the compiler cannot know what the function does with the reference. That is why
 `String::from("config.toml").as_str()` was an error, and why this second function
 in `ch05_temporary_dropped.rs` is one too:
 
@@ -914,6 +913,7 @@ matched) lives until the end of the whole `match`, in every edition:
 ```rust
 println!("3. match scrutinee");
 match make("c").len() {
+    0 => println!("  in the arm for 0"),
     n => println!("  in the arm, n = {n}"),
 }
 println!("  after the match");
@@ -927,24 +927,28 @@ println!("  after the match");
   after the match
 ```
 
-The arm runs while `c` is still alive, although the value being matched, a
+The second arm runs while `c` is still alive, although the value being matched, a
 `usize`, has nothing to do with it. The reason is that patterns can bind
 references into the scrutinee, so the compiler keeps its temporaries alive for
 all the arms; it does not check whether a particular `match` needs that.
 
 For values without a destructor this timing is invisible. It becomes visible when
 the temporary holds a borrow *and* has a `Drop` impl, because dropping it then
-counts as a use of the borrow (more on this in the next section). Here is such a
-type, a view of a list of lines (`code/compile_fail/ch05_if_let_2021.rs`):
+counts as a use of the borrow (more on this in *Dropping is a use*, below). Here
+is such a type, a view of a list of lines (`code/compile_fail/ch05_if_let_2021.rs`):
 
 ```rust
+pub struct Lines<'a> {
+    lines: &'a Vec<String>,
+}
+
 impl<'a> Lines<'a> {
     pub fn new(lines: &'a Vec<String>) -> Self {
         Lines { lines }
     }
 
     pub fn first(&self) -> Option<&'a str> {
-        self.lines.first().map(|line| line.as_str())
+        self.lines.first().map(String::as_str)
     }
 }
 
@@ -1097,10 +1101,11 @@ fn tail_expression() -> usize {
   returned 4
 ```
 
-`tail` is dropped before `_local`, although `_local` was created first. Edition
-2021 printed the two drops in the opposite order. When the temporary borrows the
-local and has a destructor, the old order is a compile error. Here is a reading
-view with a `Drop` impl (`code/compile_fail/ch05_tail_expr_2021.rs`):
+`tail` is dropped before `_local`: the value created last goes first, as it would
+for two local variables. Edition 2021 printed the two drops in the opposite order.
+When the temporary borrows the local and has a destructor, the old order is a
+compile error. Here is a reading view with a `Drop` impl
+(`code/compile_fail/ch05_tail_expr_2021.rs`):
 
 ```rust
 /// A view of a text. It has a destructor, so dropping it counts as a use of
@@ -1423,9 +1428,9 @@ This example has a name. The RFC that introduced NLL listed it as "Problem case
 **Polonius** is a reformulation of the borrow checker designed to accept such
 programs. Roughly, instead of asking at each point "is this region live here?",
 it asks "which loans can reach this point, along the paths that actually lead
-here?". At
-the `insert`, the only path that arrives there is the `None` path, on which the
-loan from `cache.get` is not held by any live reference, so there is no conflict.
+here?". At the `insert`, the only path that arrives there is the `None` path, on
+which the loan from `cache.get` is not held by any live reference, so there is no
+conflict.
 
 > [!NOTE]
 > As of this writing Polonius is not part of stable Rust. Its first version,
@@ -1486,9 +1491,9 @@ returns a borrow obtained from it on one path, and uses it mutably on another
 path. If an error carries the label "returning this value requires that ... is
 borrowed for `'a`", and the conflicting access is on a path where that value was
 never returned, you are looking at case #3. The usual tools are the ones above:
-an API that does both steps at once (`entry`), a test that returns no borrow
-(`contains_key`, a `bool`, an index), or returning an index or an owned value
-instead of a reference.
+an API that does both steps at once (`entry`), a test whose answer holds no
+borrow (a `bool` from `contains_key`, or an index), or returning an index or an
+owned value instead of a reference.
 
 ## Common confusions
 
@@ -1504,8 +1509,9 @@ the call. That is why the arguments may read the receiver but not keep a borrow
 of it into the call.
 
 **"Lifetime extension keeps temporaries alive when I need it."** Only in the
-syntactic positions listed above. A temporary passed through a function or a
-method call is never extended, whatever the function returns.
+syntactic positions listed above. A temporary passed to a method, or to a
+function other than a tuple-struct or tuple-variant constructor, is never
+extended, whatever the function returns.
 
 **"I'll call `drop` explicitly to fix the drop order."** For the drop check, the
 order of *declaration* matters, and an explicit `drop` does not change it. This
@@ -1593,8 +1599,9 @@ case #3 before you look for a bug.
    Vec<String>`, and write a method that returns mutable references to `words`
    and `errors` at the same time. Then write a function that moves every word that
    contains a digit from `words` to `errors`.
-   *Hint:* the method's body can borrow the two fields separately; `retain` and
-   `push` on the two results do the rest.
+   *Hint:* the method's body can borrow the two fields separately. Then
+   `Vec::extract_if` (stable since Rust 1.87) moves the matching words out of one
+   vector, and `extend` puts them into the other.
 
 3. Copy `ch05_temporaries.rs` to a scratch directory and compile it with
    `rustc --edition 2021`. Which lines of the output change, and why? Then delete

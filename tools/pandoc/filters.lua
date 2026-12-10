@@ -7,9 +7,6 @@
 --  * "In this chapter you will learn:" + bullet list -> #learn-box[...]
 --  * heading identifiers get a per-chapter prefix (set via metadata
 --    `idprefix`) so that labels are unique across the whole book
---  * `\&` in TeX math (the linear-logic "with") becomes a fullwidth ampersand,
---    which tools/pdf_build.py turns into Typst's `amp` symbol (a plain `&` is an
---    alignment point in Typst math)
 
 local ALERTS = { note = true, tip = true, important = true, warning = true, caution = true }
 local TEXT_WIDTH_PT = 440 -- A4 with the template margins, in points
@@ -148,29 +145,9 @@ function Blocks(blocks)
   return out
 end
 
-function Math(m)
-  if m.text:find("\\&") then
-    m.text = m.text:gsub("\\&", "\u{FF06}")
-    return m
-  end
-  return nil
-end
-
--- Typst has no grammar for these; they read well with the Rust one.
-local HIGHLIGHT_AS = { ron = "rust" }
-
-function CodeBlock(cb)
-  local lang = cb.classes[1]
-  if lang and HIGHLIGHT_AS[lang] then
-    cb.classes[1] = HIGHLIGHT_AS[lang]
-    return cb
-  end
-  return nil
-end
-
 -- Run Meta first so that the id prefix is known when headers are processed.
 return {
   { Meta = Meta },
-  { Div = Div, CodeBlock = CodeBlock, Math = Math },
+  { Div = Div },
   { Header = Header, Blocks = Blocks },
 }

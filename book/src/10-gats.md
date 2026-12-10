@@ -1,6 +1,6 @@
 # Generic Associated Types and Lending Iterators
 
-Chapter 2 ended with a promise. An iterator whose items borrow from data it
+Chapter 2 made a promise. An iterator whose items borrow from data it
 holds a reference to, like `slice::Iter<'a, T>` handing out `&'a T`, fits the
 `Iterator` trait perfectly. An iterator whose items borrow from the *iterator
 itself* does not fit at all, and no amount of annotation will make it fit. This
@@ -8,9 +8,9 @@ chapter keeps the promise: it shows exactly where `Iterator` falls short, and
 what Rust offers instead.
 
 Items that borrow from the iterator are not exotic. A line reader that reuses
-one buffer for every line hands out string slices pointing into that buffer, and each
-one is overwritten by the next call. An iterator over overlapping mutable windows
-of a slice (`[0..2]`, `[1..3]`, ...) cannot let two windows exist at once,
+one buffer for every line hands out string slices pointing into that buffer, and
+each one is overwritten by the next call. An iterator over overlapping mutable
+windows of a slice (`[0..2]`, `[1..3]`, ...) cannot let two windows exist at once,
 because they share an element. In both cases the item is only valid until the
 next call to `next`, and the type of the item has to say so. Saying so needs an
 associated type that takes a lifetime parameter: a *generic associated type*, or
@@ -240,9 +240,10 @@ compiles as it is, without any `where` clause
 ```
 
 `Words` borrows from the input and `WordCount` borrows nothing, but neither
-involves `Self`, so `Self: 'a` is not implied anywhere. (Notice also that the
-`impl` for `WordCount` may write `parse` with elided lifetimes, because
-`Output<'a>` does not mention `'a`.)
+involves `Self`, so `Self: 'a` is not implied anywhere. (Notice also that both
+`impl`s write `parse` with elided lifetimes. For `Words`, elision gives the
+output the lifetime of `input`, which is the trait's `'a`; for `WordCount`, the
+output has no lifetime at all, because its `Output<'a>` ignores `'a`.)
 
 ### Implementing the lending iterator
 
@@ -346,7 +347,8 @@ collapsed to one space) into a single `String` that it reuses for every line
 
 The item borrows `self.buffer`, a field the iterator owns. With `Iterator`, the
 item type would have to be `String`, and every line would allocate a new string;
-here the loop allocates once, when the buffer first grows. The price is that an
+here the loop allocates only when the buffer has to grow, which with this input
+happens only while the first line is built. The price is that an
 item cannot outlive the iteration that produced it, so a caller that wants to
 keep something must copy it:
 
@@ -456,8 +458,8 @@ project.
 
 The error is conservative, not a sign of a bug in your code. When the lender
 really is `'static`, the same `print_all` works. A `NormalizedLines` that reads
-a string literal holds a `&'static str`, so it is a `'static` type
-(`code/examples/ch10_print_all_static.rs`):
+a string literal is a `NormalizedLines<'static>`: it borrows nothing that can
+expire, so it is a `'static` type (`code/examples/ch10_print_all_static.rs`):
 
 ```rust
 {{#include ../../code/examples/ch10_print_all_static.rs:main}}
@@ -522,7 +524,7 @@ implement the trait when its items are `Debug`.
 ```
 
 This workaround is the right one when the bound is part of what the trait
-*means*. The standard library uses it: the trait behind async closures,
+*means*. The standard library uses it: one of the traits behind async closures,
 `AsyncFnMut`, declares `type CallRefFuture<'a>: Future<Output = Self::Output>
 where Self: 'a;`, a GAT whose every instance must be a future (Chapter 11). It is
 the wrong one when different callers need different bounds: you cannot add a
@@ -599,9 +601,11 @@ implied bound to stand on (`code/compile_fail/ch10_helper_without_bounds.rs`):
 
 E0309 says that `&'this mut [T]` might outlive the data it points at, because
 nothing relates `T` to `'this`. The suggested fix, `T: 'this`, is an explicit
-`where` clause on the `impl`, and an explicit clause is exactly what makes a
-`for<'this>` bound demand `'static` again, as the GAT's clause did. The implied
-bound is the whole trick.
+bound on the `impl`, and an explicit bound is exactly what makes a `for<'this>`
+bound demand `'static` again, as the GAT's clause did: to satisfy the supertrait
+`for<'this> LendingIteratorLifetime<'this>`, `impl LendingIterator` would then
+need `T: 'this` for every `'this`, which is `T: 'static`. The implied bound is
+the whole trick.
 
 Here are the three designs side by side:
 

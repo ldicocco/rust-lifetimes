@@ -4,22 +4,22 @@
 //!
 //! Run with: `cargo run --example ch14_borrowed_forever_fixed`
 
+use std::collections::BTreeSet;
+
 // ANCHOR: fixed
 struct WordSet<'text> {
-    words: Vec<&'text str>,
+    words: BTreeSet<&'text str>,
 }
 
 impl<'text> WordSet<'text> {
     fn new() -> Self {
-        WordSet { words: Vec::new() }
+        WordSet {
+            words: BTreeSet::new(),
+        }
     }
 
     fn add_all(&mut self, text: &'text str) {
-        for word in text.split_whitespace() {
-            if !self.words.contains(&word) {
-                self.words.push(word);
-            }
-        }
+        self.words.extend(text.split_whitespace());
     }
 
     fn len(&self) -> usize {

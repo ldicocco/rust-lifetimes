@@ -530,18 +530,20 @@ whole guard.
 `Cell<T>` takes the opposite approach to `RefCell`. It never lends a reference to
 its contents through `&self`: you can copy the value out (`get`, for `T: Copy`),
 put a value in (`set`), swap one in (`replace`) or take it out (`take`, for
-`T: Default`). Since no reference into a `Cell` can exist while someone holds
-only `&Cell<T>`, a `set` can never invalidate one, and nothing needs to be
-counted. Here is a document that counts how often its summary is read
+`T: Default`); `update` (for `T: Copy`, stable since Rust 1.88) combines `get`
+and `set`. Since no reference into a `Cell` can exist while someone holds only
+`&Cell<T>`, a `set` can never invalidate one, and nothing needs to be counted.
+Here is a document that counts how often its summary is read
 (`code/examples/ch12_cell_oncecell.rs`):
 
 ```rust
 {{#include ../../code/examples/ch12_cell_oncecell.rs:document}}
 ```
 
-`reads` is updated in `summary(&self)` with `get` and `set`: no guard, no
-run-time check, no possible panic. The price is the restricted API: you cannot
-call a method on the value *inside* the cell, only move whole values in and out.
+`reads` is updated in `summary(&self)` with `update`, whose closure receives a
+copy of the count and returns the new one: no guard, no run-time check, no
+possible panic. The price is the restricted API: you cannot call a method on the
+value *inside* the cell, only move whole values in and out.
 
 ### `Cell<&'a T>` and invariance
 
@@ -648,7 +650,8 @@ the key (`code/examples/ch12_thread_local.rs`):
 The worker thread sees only its own entry and its own `DEPTH`, which is still 0;
 the main thread sees its two entries. `with_borrow` and `with_borrow_mut` (for
 `LocalKey<RefCell<T>>`) and `get` and `set` (for `LocalKey<Cell<T>>`) are
-shortcuts, stable since Rust 1.73.
+shortcuts, stable since Rust 1.73; `update`, used here for `DEPTH`, has been
+stable since Rust 1.99.
 
 ### Why `with` takes a closure
 
@@ -662,8 +665,9 @@ where
 ```
 
 The key is `&'static`, but the value is not: each thread has its own, and it is
-destroyed when that thread exits. A `&'static T` to it could outlive its thread. So `with` lends the reference to `f` instead. `FnOnce(&T) -> R` elides the
-lifetime of `&T`, which makes the bound higher-ranked (Chapter 9):
+destroyed when that thread exits. A `&'static T` to it could outlive its
+thread. So `with` lends the reference to `f` instead. `FnOnce(&T) -> R` elides
+the lifetime of `&T`, which makes the bound higher-ranked (Chapter 9):
 `for<'a> FnOnce(&'a T) -> R`. `with` picks `'a` inside its body, and `R` is fixed
 by the caller before that, so `R` cannot contain `'a`. Trying to return the
 reference anyway is rejected (`code/compile_fail/ch12_thread_local_escape.rs`):
@@ -679,7 +683,7 @@ reference anyway is rejected (`code/compile_fail/ch12_thread_local_escape.rs`):
 This error has no code; it is the "lifetime may not live long enough" of closures.
 The labels name two anonymous lifetimes: `'1` is the lifetime of the closure's
 parameter `text` ("has type `&'1 String`"), and `'2` is the lifetime in the
-closure's return type ("return type of closure is `&'2 str`"). Returning `text`'s
+closure's return type ("return type of closure is &'2 str"). Returning `text`'s
 contents requires `'1` to outlive `'2`. But `'1` is chosen anew for each call,
 inside `with`, and `'2` is part of the type `R`, chosen outside. Nothing can
 make one outlive the other, which is the point: the borrow is confined to the
@@ -693,15 +697,14 @@ error instead.
 
 ### Lending instead of returning
 
-`LocalKey::with` is one instance of a pattern you have now seen three times:
-`History::with_last` in this chapter, `thread::scope` in Chapter 7, and
-`LocalKey::with`. When the validity of a reference depends on something that must
-happen *after* its last use (a guard released, a thread joined, a thread-local
-torn down), the API cannot return the reference, because the caller could keep it
-past that point. It lends the reference to a closure, and a higher-ranked bound
-guarantees that the closure gives it back. The cost is a less direct calling
-style; the gain is that misuse is a compile error instead of a panic, a deadlock
-or a dangling pointer.
+You have now seen the same pattern three times: `thread::scope` in Chapter 7,
+`History::with_last` earlier in this chapter, and `LocalKey::with`. When the
+validity of a reference depends on something that must happen *after* its last
+use (a guard released, a thread joined, a thread-local torn down), the API cannot
+return the reference, because the caller could keep it past that point. It lends
+the reference to a closure, and a higher-ranked bound guarantees that the closure
+gives it back. The cost is a less direct calling style; the gain is that misuse
+is a compile error instead of a panic, a deadlock or a dangling pointer.
 
 ## Common confusions
 

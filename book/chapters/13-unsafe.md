@@ -21,8 +21,9 @@ hatch that `Vec` uses and you cannot (yet). And one fact shapes several APIs:
 leaking a value is safe, so no safe API may depend on a destructor running.
 
 Every `unsafe` block in this chapter's programs is sound, and says why in a
-`// SAFETY:` comment. Two programs contain an *unsound* function on purpose, to
-show that it compiles; they are marked as such and never call it.
+`// SAFETY:` comment, except in two programs that each contain an *unsound* API
+on purpose, to show that it compiles. That API is marked `UNSOUND`, and neither
+program runs the code that would cause undefined behavior.
 
 **In this chapter you will learn:**
 
@@ -75,8 +76,8 @@ becomes as big as context demands." If the context wants `'static`, it gets
 `'static`.
 
 Here is a buffer of bytes held as a raw pointer and a length, the shape you get
-from a C library or a custom allocator. (With only the standard library, the
-memory comes from a `Box<[u8]>`, so that the `Drop` impl can free it again.)
+from a C library or a custom allocator. (To keep the example short, the memory
+comes from a `Box<[u8]>`, so that the `Drop` impl can free it again.)
 The rest of `code/examples/ch13_raw_buf.rs` defines it:
 
 ```rust
@@ -890,14 +891,17 @@ pub struct Log<T> {
     report: Report,
 }
 
-impl<T> Log<T> {
-    pub fn new() -> Self {
+// Written by hand: `#[derive(Default)]` would require `T: Default`.
+impl<T> Default for Log<T> {
+    fn default() -> Self {
         Log {
             entries: Vec::new(),
             report: Report { count: 0 },
         }
     }
+}
 
+impl<T> Log<T> {
     pub fn push(&mut self, entry: T) {
         self.entries.push(entry);
         self.report.count = self.entries.len();
@@ -905,7 +909,7 @@ impl<T> Log<T> {
 }
 
 fn record_in_log() {
-    let mut log = Log::new();
+    let mut log = Log::default();
     let line = String::from("GET /index.html");
     log.push(&line);
 } // `Log<&String>` has no `Drop` impl of its own: accepted
@@ -998,16 +1002,16 @@ and draws the consequence for everyone who writes `unsafe` code:
 
 This rule was learned the hard way. In the months before Rust 1.0, the standard
 library had a function `thread::scoped` that returned a `JoinGuard`, described
-in the 1.0 documentation as "An RAII-style guard that will block until thread termination
-when dropped" (https://doc.rust-lang.org/1.0.0/std/thread/index.html). The
-scoped thread could borrow the caller's locals, and the guard's destructor joined
-it before those locals could die. RFC 1066, "safe `mem::forget`"
+in the 1.0 documentation as "An RAII-style guard that will block until thread
+termination when dropped" (https://doc.rust-lang.org/1.0.0/std/thread/index.html).
+The scoped thread could borrow the caller's locals, and the guard's destructor
+joined it before those locals could die. RFC 1066, "safe `mem::forget`"
 (https://rust-lang.github.io/rfcs/1066-safe-mem-forget.html), records what went
 wrong: "It was recently discovered by @arielb1 that the `thread::scoped` API was
 unsound", because "the safety of `thread::scoped` relied on the fact that the
 `Drop` implementation for `JoinGuard` was _always_ run", and a cycle of `Rc`
-handles could leak the guard without any `unsafe` code. Here is the idea as a sketch (not
-the historical code, and not compiled):
+handles could leak the guard without any `unsafe` code. Here is the idea as a
+sketch (not the historical code, and not compiled):
 
 ```rust
 let data = vec![1, 2, 3];
@@ -1081,9 +1085,13 @@ help: consider adding 'move' keyword before the nested closure
    |                                            ++++
 ```
 
-The closure's return type, `ScopedJoinHandle<'2, usize>`, would have to outlive
-the `Scope` it came from, `'1`. The help is a false lead: with `move`, the closure
-owns `words`, but the handle still carries `'scope`, and the error stays
+`s` has type `&'1 Scope<'1, '_>`, and the handle that `s.spawn` returns carries
+that `'1`, the `'scope` picked inside `thread::scope`. The closure's return type,
+`ScopedJoinHandle<'2, usize>`, is what `thread::scope` returns to `escape`, so it
+lives on after the call. Returning the handle "requires that `'1` must outlive
+`'2`", which no `'scope` can do: the handle would outlive the `Scope` it came
+from. The help is a false lead: with `move`, the closure owns `words`, but the
+handle still carries `'scope`, and the error stays
 (`code/compile_fail/ch13_scope_escape_move.rs`):
 
 ```text
@@ -1144,12 +1152,12 @@ function that is never called, or a path that no test takes, is never checked.
 Second, it checks the *behavior* of your code, not its *contract*. An execution
 of `CovariantSlot` that only stores string literals has no undefined behavior at
 all, so there is nothing to find; the unsoundness shows only when a caller uses
-the covariance, and a test has to be written to do that. The README is explicit: "Miri does not catch every
-violation of the Rust specification in your program", and "Miri fundamentally
-cannot ensure that your code is sound." Use it as you would use a sanitizer: run
-your tests under it, especially tests that exercise the edges of your `unsafe`
-code, and keep writing the `SAFETY:` arguments that explain why the code is
-right.
+the covariance, and a test has to be written to do that. The README is explicit:
+"Miri does not catch every violation of the Rust specification in your program",
+and "Miri fundamentally cannot ensure that your code is sound." Use it as you
+would use a sanitizer: run your tests under it, especially tests that exercise
+the edges of your `unsafe` code, and keep writing the `SAFETY:` arguments that
+explain why the code is right.
 
 > [!NOTE]
 > Miri was not installed on the machine used for this book (checked on

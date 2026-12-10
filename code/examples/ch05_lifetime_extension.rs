@@ -15,6 +15,7 @@ struct Entry<'a> {
 
 fn main() {
     let quiet = false;
+    let level = 2;
     // ANCHOR: extended
     let direct = &load("direct"); // operand of `&`
     let entry = Entry { key: &load("lit") }; // field of a struct literal
@@ -22,9 +23,9 @@ fn main() {
     let list = [&load("array")]; // element of an array
     let block = { &load("block") }; // tail of a block
     let branch = if quiet { &load("then") } else { &load("else") }; // branches
-    let arm = match quiet {
-        true => &load("yes"),
-        false => &load("no"), // arms of a `match`
+    let arm = match level {
+        0 => &load("zero"),
+        _ => &load("other"), // arms of a `match`
     };
     let wrapped = Some(&load("variant")); // tuple-variant constructor
     // ANCHOR_END: extended

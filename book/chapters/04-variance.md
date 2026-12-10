@@ -61,8 +61,8 @@ then satisfy.
 
 A type `S` is a *subtype* of a type `T` when a value of type `S` can be used
 wherever a value of type `T` is expected. The usual notation is `S <: T`; it is not
-Rust syntax, but it is convenient in prose. Rust has exactly one source of
-subtyping, the outlives order:
+Rust syntax, but it is convenient in prose. All of Rust's subtyping comes from
+lifetimes, and its basic rule is the outlives order:
 
 **If `'long: 'short`, then `&'long T <: &'short T`.**
 
@@ -139,11 +139,14 @@ of the standard types:
 | `dyn Trait<T> + 'a` | covariant | **invariant** |
 | `PhantomData<T>` | | covariant |
 
-The Reference (<https://doc.rust-lang.org/reference/subtyping.html>) has the same
-table, with the two halves of the function row as separate entries, `fn() -> T`
-covariant and `fn(T) -> ()` contravariant. The Rustonomicon's chapter on
-subtyping and variance (<https://doc.rust-lang.org/nomicon/subtyping.html>) is
-the page the compiler itself points to in its variance notes, as we will see.
+The Reference (<https://doc.rust-lang.org/reference/subtyping.html>) gives the
+same variances for the built-in types, with the two halves of the function row as
+separate entries, `fn() -> T` covariant and `fn(T) -> ()` contravariant. It does
+not list library types such as `Box`, `Vec` or `Cell`: they get their variance
+from their fields, as described in *The variance of your own types* below. The
+Rustonomicon's chapter on subtyping and variance
+(<https://doc.rust-lang.org/nomicon/subtyping.html>) is the page the compiler
+itself points to in its variance notes, as we will see.
 
 ### Making the compiler prove it
 
@@ -225,7 +228,7 @@ println!("{palette:?}");
 let boxed: Box<&'static str> = Box::new("static");
 let mut current: Box<&str> = boxed; // Box<&'static str> used as Box<&'c str>
 println!("{current}");
-current = Box::new(&custom);
+*current = &custom;
 println!("{current}");
 ```
 
@@ -241,7 +244,7 @@ receive a borrow of the local `custom`. The same happens with `Box<&'static str>
 and `current`.
 
 Why is this safe, when a `Vec` can be written to? Because after the move nobody
-holds the vector at the old type any more. The only one who could still expect
+holds the vector at the old type anymore. The only one who could still expect
 `'static` strings in it would be someone who can look at it as a
 `Vec<&'static str>`, and the move took that view away. Owning containers are
 covariant for this reason: the owner is the only one who can read or write, so
@@ -363,15 +366,15 @@ and for `*mut`:
 ```
 
 (The fourth error, for `dyn Fn`, comes up in the section on contravariance.) In
-all of them, the primary message is "lifetime may not
-live long enough", and the label under the returned value says "function was
-supposed to return data with lifetime `'long` but it is returning data with
-lifetime `'short`", which is a roundabout way of saying that the conversion
-needs the two lifetimes to be *equal*. The bound `'long: 'short` gives one
-direction; the help asks for the other, `'short: 'long`, which together would
-make them the same region. (Adding that bound is almost never the fix you want:
-it removes the difference between the two lifetimes, and with it the point of
-the function.) Then the notes name the reason: "a mutable reference to `&str`"
+all of them, the primary message is "lifetime may not live long enough", and the
+label under the returned value says "function was supposed to return data with
+lifetime `'long` but it is returning data with lifetime `'short`", which is a
+roundabout way of saying that the conversion needs the two lifetimes to be
+*equal*. The bound `'long: 'short` gives one direction; the help asks for the
+other, `'short: 'long`, which together would make them the same region. (Adding
+that bound is almost never the fix you want: it removes the difference between
+the two lifetimes, and with it the point of the function.) In the first three
+errors, the notes then name the reason: "a mutable reference to `&str`"
 with "mutable references are invariant over their type parameter"; "the type
 `Cell<&str>`, which makes the generic argument `&str` invariant" with "the struct
 `Cell<T>` is invariant over the parameter `T`"; and the same for "mutable
@@ -389,33 +392,38 @@ the overwrite attack needs no `&mut` at all. The program
 ```rust
 pub fn caller() {
     let label: Cell<&'static str> = Cell::new("static");
-    let local = String::from("local");
-    let view: &Cell<&str> = &label; // Cell<&'static str> is NOT a Cell<&'short str>
-    view.set(&local);
+    {
+        let local = String::from("local");
+        let view: &Cell<&str> = &label; // Cell<&'static str> is NOT a Cell<&'short str>
+        view.set(&local); // would leave `label` dangling
+    }
+    println!("{}", label.get());
 }
 ```
 
 ```text
 error[E0597]: `local` does not live long enough
-  --> compile_fail/ch04_cell_invariance.rs:12:14
+  --> compile_fail/ch04_cell_invariance.rs:13:18
    |
  9 |     let label: Cell<&'static str> = Cell::new("static");
    |                ------------------ type annotation requires that `local` is borrowed for `'static`
-10 |     let local = String::from("local");
-   |         ----- binding `local` declared here
-11 |     let view: &Cell<&str> = &label; // Cell<&'static str> is NOT a Cell<&'short str>
-12 |     view.set(&local);
-   |              ^^^^^^ borrowed value does not live long enough
-13 | }
-   | - `local` dropped here while still borrowed
+10 |     {
+11 |         let local = String::from("local");
+   |             ----- binding `local` declared here
+12 |         let view: &Cell<&str> = &label; // Cell<&'static str> is NOT a Cell<&'short str>
+13 |         view.set(&local); // would leave `label` dangling
+   |                  ^^^^^^ borrowed value does not live long enough
+14 |     }
+   |     - `local` dropped here while still borrowed
 ```
 
 If `Cell` were covariant, `view` would be a `&Cell<&'short str>` looking at the
 same cell as `label`, `view.set(&local)` would store a short-lived borrow in it,
-and `label.get()` would later return it as a `&'static str`. Invariance makes the
-annotation on `label` fix the type of the cell's contents for everyone, so
-`set` demands a `&'static str`. Interior mutability is a write through a shared
-path, and every type built on `UnsafeCell<T>` is invariant in `T` for this reason.
+and after the block `label.get()` would return it as a `&'static str`, although
+`local` is gone. Invariance makes the annotation on `label` fix the type of the
+cell's contents for everyone, so `set` demands a `&'static str`. Interior
+mutability is a write through a shared path, and every type built on
+`UnsafeCell<T>` is invariant in `T` for this reason.
 
 ### Reading, writing, and both
 
@@ -501,10 +509,10 @@ string, the list would end up holding a dangling reference.
 
 You will meet contravariance less often than the other two variances, for a
 reason that Chapter 3 already showed: a function pointer type you write, such as
-`fn(&str) -> usize`, is higher-ranked, so it accepts every lifetime and needs no
-subtyping at all. Contravariance matters when the argument's lifetime is fixed by
-a surrounding lifetime parameter, as in `apply`, or in a struct like `Handler<'a>`
-in the next section.
+`fn(&str) -> usize`, is higher-ranked, so it already accepts every lifetime, and
+no lifetime is left for contravariance to adjust. Contravariance matters when the
+argument's lifetime is fixed by a surrounding lifetime parameter, as in `apply`,
+or in a struct like `Handler<'a>` in the next section.
 
 Trait objects behave differently. A `Box<dyn Fn(&'a str)>` looks like a function
 taking `&'a str`, but `'a` there is a parameter of the trait `Fn`, and the
@@ -654,8 +662,9 @@ Two consequences are worth remembering.
 
 Invariance has one consequence that every Rust programmer meets sooner or later.
 Chapter 2 showed the symptom: a method with a receiver of type `&'a mut self` on a
-type with lifetime parameter `'a` borrows the value for the rest of its life. Here is the mechanism. The program `code/compile_fail/ch04_mut_self_lock.rs` has
-a collector of words borrowed from some text, with the problematic signature:
+type with lifetime parameter `'a` borrows the value for the rest of its life. Here
+is the mechanism. The program `code/compile_fail/ch04_mut_self_lock.rs` has a
+collector of words borrowed from some text, with the problematic signature:
 
 ```rust
 pub struct Collector<'src> {
@@ -709,8 +718,9 @@ So the first mutable borrow is still alive at the second call, and the compiler
 reports E0499, "cannot borrow `collector` as mutable more than once at a time",
 with the first borrow "later used here" at the second call. Any other use of
 `collector` after the first `add`, even reading `collector.words.len()`, would be
-rejected too (as E0502, a shared borrow while a mutable one is alive). Chapter 3 met the same shape when the hypothetical rule
-"the same lifetime everywhere" turned `push` into
+rejected too (as E0502, a shared borrow while a mutable one is alive). Chapter 3
+met the same shape when the hypothetical rule "the same lifetime everywhere"
+turned `push` into
 `fn push<'a>(list: &'a mut Vec<&'a str>, item: &'a str)`.
 
 The shared version of the same signature is harmless, and the difference is
@@ -772,7 +782,7 @@ for. All of these come from the programs of this chapter and of Chapter 3:
 | "requirement occurs because of a mutable reference to `X`" and "mutable references are invariant over their type parameter" | a lifetime inside `X` cannot change, because `X` is behind a `&mut` |
 | "requirement occurs because of a mutable pointer to `X`" and "mutable pointers are invariant over their type parameter" | the same, behind a `*mut` |
 | "requirement occurs because of the type `S<A>`, which makes the generic argument `A` invariant" and "the struct `S<T>` is invariant over the parameter `T`" | a field of `S` (yours, or `Cell`, `RefCell`, `Mutex` in the standard library) makes `S` invariant |
-| "function was supposed to return data with lifetime `'x` but it is returning data with lifetime `'y`" with "consider adding the following bound: `'y: 'x`" | an invariant position needs the two lifetimes to be equal |
+| "function was supposed to return data with lifetime `'x` but it is returning data with lifetime `'y`" with "consider adding the following bound: `'y: 'x`" | the signature lacks `'y: 'x`; if it already has `'x: 'y`, as in the witnesses, an invariant position needs the two lifetimes to be equal |
 | "type annotation requires that `v` is borrowed for `'static`" | an annotation fixed a lifetime, and invariance carried the requirement to `v` |
 | "coercion requires that `v` is borrowed for `'static`" | a function item became a function pointer whose argument lifetime is fixed |
 
@@ -801,9 +811,8 @@ fn shrink_twice<'long: 'short, 'short>(f: fn(fn(&'long str))) -> fn(fn(&'short s
 
 `&mut T` puts `T` in a read position (covariant) and a write position
 (contravariant) at once, and the only variance compatible with both is
-invariance. The same
-calculation, done field by field, is how the compiler infers the variance of your
-structs.
+invariance. The same calculation, done field by field, is how the compiler infers
+the variance of your structs.
 
 ## Common confusions
 
@@ -813,7 +822,7 @@ Chapter 9), and through variance that subtyping reaches every type that contains
 a lifetime. You use it every time you pass a `&'static str` where a shorter
 `&str` is expected.
 
-**"A longer lifetime is a supertype."** The other way round: `&'static T` is a
+**"A longer lifetime is a supertype."** The other way around: `&'static T` is a
 subtype of every `&'a T`. The subtype is the type with the stronger guarantee.
 
 **"`&mut T` is invariant."** In `T`, yes. In its own lifetime it is covariant:
@@ -915,7 +924,7 @@ computed from its fields. To influence it, you change the fields, or add a
 
 2. Rewrite `ch04_cell_invariance.rs` with a `RefCell<&'static str>` and
    `borrow_mut`, and explain, as in the overwrite story, how a covariant `RefCell`
-   would let `main` read a dangling reference.
+   would let `caller` read a dangling reference.
    *Hint:* `*view.borrow_mut() = &local;` plays the role of `set`.
 
 3. Given the struct below, can a `Registry<'static>` be passed to a function

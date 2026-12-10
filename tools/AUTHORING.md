@@ -98,8 +98,9 @@ them (see the README).
 
 ## 4. Markdown format
 
-The book is built from `book/src/*.md` into per-chapter Markdown and PDF files
-plus a full-book PDF (pandoc → Typst). Write **GitHub-flavored Markdown** only.
+The book is built from `book/src/*.md` into per-chapter Markdown files and a
+full-book PDF (pandoc → Typst); a single chapter can be built as a PDF of its
+own for proofreading. Write **GitHub-flavored Markdown** only.
 
 ### Chapter skeleton
 
@@ -283,7 +284,31 @@ uses a single font per label.
 3. `python3 tools/build_book.py check book/src/NN-*.md` passes.
 4. The chapter follows the skeleton (learning goals, sections, summary, exercises
    with hints) and covers every topic OUTLINE.md lists for it.
-5. The PDF of the chapter looks right
-   (`python3 tools/build_book.py pdf --only NN --no-book`, then open
-   `book/chapters/NN-*.pdf`).
+5. The PDF of the chapter looks right (`python3 tools/build_book.py pdf --only N`,
+   then open `book/chapters/NN-*.pdf`; it is not committed).
 6. The generated files are rebuilt: `python3 tools/build_book.py all`.
+
+## 8. Moving to a new compiler
+
+The book describes one compiler, so a new release is an edit of the book, not
+only of a version number:
+
+1. Compare first, without changing anything: run
+   `RUSTUP_TOOLCHAIN=<new> CARGO_TARGET_DIR=<scratch dir> python3 tools/run_examples.py`
+   and read every failure. Most are reworded labels or new notes; a program that
+   now compiles, or fails with another code, means the language changed.
+2. Read the release notes of every version in between (the `rust-docs`
+   component has them, in `share/doc/rust/html/releases.md` under the
+   toolchain's directory) for changes to lifetimes, borrow checking, trait
+   objects, `impl Trait`, closures, async, cells and locks, and for
+   stabilizations of anything the book calls unstable.
+3. Pin the release: `channel` in `code/rust-toolchain.toml` and `rust-version`
+   in `code/Cargo.toml`. Bless (`python3 tools/run_examples.py --bless`) and
+   review `git diff -- code/output code/compile_fail`.
+4. Update the prose that reads a changed diagnostic label by label, and every
+   line range (`{{#include ...stderr:1:15}}`) whose snapshot changed length.
+5. Update the claims about the current compiler (`grep -rn '1\.[0-9]*'` over
+   `book/src`, `README.md`, `tools/` and the doc comments in `code/`), after
+   checking each one against the new compiler or its standard library source.
+   Claims about history ("since Rust 1.81") stay as they are.
+6. Rebuild everything (`python3 tools/build_book.py all`).

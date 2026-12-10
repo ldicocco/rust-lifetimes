@@ -52,7 +52,11 @@ fn main() {
     println!("{first}: {} owners", Arc::strong_count(first)); // entry + index
 
     // No lifetime parameter, and `'static`: the names can go to a thread.
-    let names: Vec<Arc<str>> = catalog.entries.iter().map(|e| e.name.clone()).collect();
+    let names: Vec<Arc<str>> = catalog
+        .entries
+        .iter()
+        .map(|entry| Arc::clone(&entry.name))
+        .collect();
     let handle = thread::spawn(move || names.join(", "));
     println!("from a thread: {}", handle.join().unwrap());
 

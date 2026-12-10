@@ -41,7 +41,8 @@ impl<'src> Iterator for Tokenizer<'src> {
             let len = word_end(|c| c.is_ascii_digit());
             (Token::Number(&rest[..len]), len)
         } else if first == '"' {
-            let close = 1 + rest[1..].find('"')?; // an unterminated string ends the input
+            // An unterminated string ends the input (`?` returns `None`).
+            let close = 1 + rest[1..].find('"')?;
             (Token::Str(&rest[1..close]), close + 1)
         } else {
             (Token::Punct(first), first.len_utf8())

@@ -25,7 +25,7 @@ impl Document {
 
     /// The returned `&str` borrows `self`: no guard, no run-time count.
     fn summary(&self) -> &str {
-        self.reads.set(self.reads.get() + 1);
+        self.reads.update(|reads| reads + 1);
         self.summary.get_or_init(|| {
             println!("  (computing the summary)");
             let first: Vec<&str> = self.text.split_whitespace().take(3).collect();

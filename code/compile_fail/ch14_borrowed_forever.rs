@@ -3,22 +3,22 @@
 //! `'text`, which lasts as long as the set is used: after the first call, the
 //! set can never be used again.
 
+use std::collections::BTreeSet;
+
 // ANCHOR: forever
 pub struct WordSet<'text> {
-    words: Vec<&'text str>,
+    words: BTreeSet<&'text str>,
 }
 
 impl<'text> WordSet<'text> {
     pub fn new() -> Self {
-        WordSet { words: Vec::new() }
+        WordSet {
+            words: BTreeSet::new(),
+        }
     }
 
     pub fn add_all(&'text mut self, text: &'text str) {
-        for word in text.split_whitespace() {
-            if !self.words.contains(&word) {
-                self.words.push(word);
-            }
-        }
+        self.words.extend(text.split_whitespace());
     }
 
     pub fn len(&self) -> usize {

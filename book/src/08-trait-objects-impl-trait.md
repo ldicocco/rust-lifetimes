@@ -440,9 +440,8 @@ accepts a label for a circle that borrows a local variable:
 ```
 
 Without the declared bound, the containing type gives no default and rule 3
-applies, even
-though the field is a `&'a T` and the compiler knows `T: 'a` must hold
-(`code/compile_fail/ch08_unbounded_param.rs`):
+applies, even though the field is a `&'a T` and the compiler knows `T: 'a` must
+hold (`code/compile_fail/ch08_unbounded_param.rs`):
 
 ```rust
 {{#include ../../code/compile_fail/ch08_unbounded_param.rs:unbounded}}
@@ -478,7 +477,7 @@ the value is used. A lifetime that is not captured cannot appear in the hidden
 type at all.
 
 In edition 2024, the rule is the simplest one possible. The edition guide puts
-it in one sentence: "In Rust 2024, all in-scope generic parameters, including
+it in one sentence: "In Rust 2024, *all* in-scope generic parameters, including
 lifetime parameters, are implicitly captured when the `use<..>` bound is not
 present." The elided lifetime of `s` is an anonymous lifetime parameter of
 `chars_of`, so it is captured, and `chars_of` compiles. Written out, with the
@@ -513,7 +512,8 @@ body actually borrows.
 
 Capturing everything is safe and usually right. It is wrong when the hidden type
 does not borrow from every input, because callers then keep inputs borrowed for
-nothing. Here is a function that skips a prefix (`code/compile_fail/ch08_overcapture.rs`):
+nothing. Here is a function that skips a prefix
+(`code/compile_fail/ch08_overcapture.rs`):
 
 ```rust
 {{#include ../../code/compile_fail/ch08_overcapture.rs:after_prefix}}
@@ -548,9 +548,10 @@ note is new: "this call may capture more lifetimes than intended, because Rust
 
 E0700, "hidden type for `impl Iterator<Item = char>` captures lifetime that
 does not appear in bounds": the hidden type `Chars<'s>` borrows `s`, and `use<>`
-just forbade that. The suggestion at the call site is a generic one, made
-without knowing what the hidden type needs. The second help is the right
-answer, and it is in `code/examples/ch08_precise_capture.rs`:
+just forbade that. The first suggestion came from the call site, without
+knowing what the hidden type needs. The help of this second error sees the hidden
+type and gives the right answer, which is in
+`code/examples/ch08_precise_capture.rs`:
 
 ```rust
 {{#include ../../code/examples/ch08_precise_capture.rs:use_s}}
@@ -727,8 +728,9 @@ borrow of `self` (`code/examples/ch08_rpitit.rs`):
 {{#include ../../code/examples/ch08_rpitit.rs:inventory}}
 ```
 
-The implementation writes `use<>`, because `Shelf` has no generic parameters
-and `Self` is not a parameter in an `impl`; for `Shelf`, `use<Self>` and
+The implementation writes `use<>`: in an `impl`, `Self` is not a generic
+parameter but another name for `Shelf`, which has no generic parameters, so there
+is nothing to list. For `Shelf`, the trait's `use<Self>` and the implementation's
 `use<>` capture the same nothing.
 
 `async fn` in traits (also stable since 1.75) is the same feature in disguise:

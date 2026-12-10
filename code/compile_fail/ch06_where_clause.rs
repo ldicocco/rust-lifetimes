@@ -1,6 +1,6 @@
 // harness: compile-fail E0637
-//! `'_` is not allowed in a `where` clause or in the bounds of a generic
-//! parameter: there is no elision rule for it to follow there.
+//! `'_` is not allowed in a `where` clause or in a bound (outside `Fn(..)` sugar):
+//! there is no elision rule for it to follow there.
 
 // ANCHOR: bound
 pub fn longest_line<I>(lines: I) -> usize

@@ -3,7 +3,6 @@
 //! does not appear in its output type.
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 

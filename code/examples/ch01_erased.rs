@@ -5,11 +5,10 @@
 //! Run with: `cargo run --example ch01_erased`
 
 use std::any::type_name;
-use std::mem::size_of;
 
 // ANCHOR: erased
 fn first_word(text: &str) -> &str {
-    text.split(' ').next().unwrap_or("")
+    text.split_whitespace().next().unwrap_or("")
 }
 
 fn main() {

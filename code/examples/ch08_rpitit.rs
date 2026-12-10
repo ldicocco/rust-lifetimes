@@ -7,7 +7,6 @@
 //! Run with: `cargo run --example ch08_rpitit`
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 

@@ -4,6 +4,9 @@
 //!
 //! Run with: `cargo run --example ch02_tokens`
 
+use std::error::Error;
+use std::fmt;
+
 // ANCHOR: tokens
 #[derive(Debug)]
 enum Token<'src> {
@@ -12,6 +15,7 @@ enum Token<'src> {
     Equals,
 }
 
+#[derive(Debug)]
 enum LexError<'src> {
     BadWord { word: &'src str, position: usize },
 }
@@ -34,25 +38,37 @@ fn tokenize<'src>(line: &'src str) -> Result<Vec<Token<'src>>, LexError<'src>> {
 }
 // ANCHOR_END: tokens
 
+// ANCHOR: display
+impl fmt::Display for Token<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Token::Key(key) => write!(f, "key {key:?}"),
+            Token::Number(n) => write!(f, "number {n}"),
+            Token::Equals => f.write_str("equals"),
+        }
+    }
+}
+
+impl fmt::Display for LexError<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let LexError::BadWord { word, position } = self; // the only variant
+        write!(f, "bad word {word:?} at position {position}")
+    }
+}
+
+impl Error for LexError<'_> {}
+// ANCHOR_END: display
+
 // ANCHOR: main
 fn main() {
     let config = String::from("port = 8080\nname = ???");
     for line in config.lines() {
         match tokenize(line) {
             Ok(tokens) => {
-                let shown: Vec<String> = tokens
-                    .iter()
-                    .map(|token| match token {
-                        Token::Key(key) => format!("key {key:?}"),
-                        Token::Number(n) => format!("number {n}"),
-                        Token::Equals => "equals".to_string(),
-                    })
-                    .collect();
+                let shown: Vec<String> = tokens.iter().map(Token::to_string).collect();
                 println!("{}", shown.join(", "));
             }
-            Err(LexError::BadWord { word, position }) => {
-                println!("bad word {word:?} at position {position}")
-            }
+            Err(error) => println!("{error}"),
         }
     }
     // A variant without a borrow still has the type's lifetime parameter,

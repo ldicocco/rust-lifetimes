@@ -2,8 +2,6 @@
 //! The future returned by an `async fn` call borrows its arguments, so it is
 //! not `'static` when an argument borrows a local.
 
-use std::future::Future;
-
 pub fn spawn<F>(task: F)
 where
     F: Future<Output = ()> + Send + 'static,

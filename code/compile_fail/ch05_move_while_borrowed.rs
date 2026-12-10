@@ -6,8 +6,7 @@
 pub fn parse_setting() -> Vec<String> {
     let line = String::from("timeout=30");
     let key = line.split('=').next().unwrap_or("");
-    let mut lines = Vec::new();
-    lines.push(line); // moves `line` into the vector
+    let lines = vec![line]; // moves `line` into the vector
     println!("key: {key}");
     lines
 }

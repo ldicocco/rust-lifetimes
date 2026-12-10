@@ -86,8 +86,9 @@ E0308 also reports that coercions do not pass through containers: a
 
 **Means:** a bound or type requires `T: 'a` and nothing guarantees it. Add the
 bound (`T: 'a`), or avoid the requirement: in edition 2024, an `impl Trait`
-return type that captures `T` does not need `+ 'a`. (Chapters 8 and 9;
-`ch08_outlives_type_param`)
+return type that captures `T` does not need `+ 'a`. (Chapters 8, 9 and 10;
+`ch08_outlives_type_param`, `ch10_impl_without_where`,
+`ch10_helper_without_bounds`)
 
 ### E0310 — the parameter type `T` may not live long enough (`'static`)
 
@@ -174,8 +175,8 @@ point.
   later used here" are on the same expression. (Chapters 3 and 14;
   `ch03_rule_unify_push`, `ch14_borrowed_forever`, `ch14_collector_forever`)
 - Tokens borrowed from a buffer that is reused; an `impl Trait` in a trait that
-  captures `&self`. (Chapters 8, 12 and 14; `ch14_tokens_outlive_buffer`,
-  `ch08_rpitit_captures`, `ch12_oncecell_take`, `ch02_shared_self_keep`)
+  captures `&self`. (Chapters 2, 8, 12 and 14; `ch02_shared_self_keep`,
+  `ch08_rpitit_captures`, `ch12_oncecell_take`, `ch14_tokens_outlive_buffer`)
 - A future holds the borrows of its arguments until it completes; a raw-pointer
   iterator holds a borrow through `PhantomData`. (Chapters 11 and 13;
   `ch11_future_holds_borrow`, `ch13_raw_iter_borrow`)
@@ -202,12 +203,13 @@ Assign after the last use of the borrow. (Chapter 1; `ch01_assign_borrowed`)
 when it returns.
 
 - Return owned data (`String`, `Vec`), or let the caller own the input.
-  (Chapters 5 and 14; `ch05_return_local`, `ch14_error_borrows_local`,
-  `ch08_error_escapes`)
+  (Chapters 5, 8 and 14; `ch05_return_local`, `ch08_error_escapes`,
+  `ch14_error_borrows_local`)
 - A compiler suggestion tied the result to a local collection. (Chapter 3;
   `ch03_slice_suggested`)
-- `&String::new()` or `&Cell::new(0)` is not promoted to a `'static` constant.
-  (Chapter 7; `ch07_not_promoted`)
+- A constant with a destructor or interior mutability (`&EMPTY`, `&COUNTER`), or
+  a function call, even to a `const fn`, is not promoted to a `'static`
+  constant. (Chapter 7; `ch07_not_promoted`)
 - A reference into a `RefCell` would outlive its guard: return the guard,
   `Ref::map`, or take a closure. (Chapter 12; `ch12_return_ref_from_guard`)
 - With one lifetime parameter for two inputs, the result is tied to the
@@ -279,7 +281,8 @@ labels tell you why it must stay live:
 ### E0637 — `'_` cannot be used here
 
 **Means:** `'_` appears where a lifetime must be declared, such as an associated
-type or a where-clause bound. Use a named lifetime; for an associated type that
+type or a where-clause bound (inside `Fn(..)` sugar and function pointer types it
+is allowed). Use a named lifetime; for an associated type that
 should borrow from `&self`, use a generic associated type. (Chapters 6 and 10;
 `ch06_assoc_type`, `ch06_where_clause`, `ch10_item_anonymous`)
 
@@ -330,7 +333,8 @@ two lifetimes cannot be proven. The primary label says which:
   `ch02_lending_promise`, `ch06_impl_unrelated`)
 - "returning this value requires that `'1` must outlive `'2`" inside a closure:
   a stored closure returns a reference to its argument. Pass it to a function
-  with an `Fn` bound, route it through an identity helper, or use a `fn`.
+  with an `Fn` bound, route it through an identity helper, use a `fn`, or, if
+  it captures nothing, give the binding a function pointer type.
   (Chapters 9 and 12; `ch09_closure_return`, `ch12_thread_local_escape`)
 - "coercion requires that `'src` must outlive `'static`": a borrowing type
   converted to `Box<dyn Any>`. The help ("add an explicit `'src` lifetime bound")

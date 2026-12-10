@@ -1,7 +1,6 @@
 // harness: compile-fail E0658
 //! Return type notation, `T::fetch(..): Send`, is unstable in Rust 1.100.
 
-use std::future::Future;
 use std::sync::Arc;
 
 pub fn spawn<F>(task: F)

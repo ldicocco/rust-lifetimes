@@ -19,17 +19,14 @@ struct Fields<'src> {
 
 impl<'src> Source<'src> for Fields<'src> {
     fn next_piece(&mut self) -> Option<&'src str> {
-        let rest = self.rest?;
-        match rest.split_once(',') {
-            Some((head, tail)) => {
-                self.rest = Some(tail);
-                Some(head.trim())
-            }
-            None => {
-                self.rest = None;
-                Some(rest.trim())
-            }
-        }
+        let rest = self.rest.take()?; // leaves `None` behind: no more fields
+        let field = if let Some((head, tail)) = rest.split_once(',') {
+            self.rest = Some(tail);
+            head
+        } else {
+            rest // the last field
+        };
+        Some(field.trim())
     }
 }
 // ANCHOR_END: fields
@@ -42,11 +39,8 @@ struct Defaults {
 
 impl<'a> Source<'a> for Defaults {
     fn next_piece(&mut self) -> Option<&'a str> {
-        if self.left == 0 {
-            return None;
-        }
-        self.left -= 1;
-        Some("default")
+        self.left = self.left.checked_sub(1)?;
+        Some("default") // a `&'static str`, used as a `&'a str`
     }
 }
 // ANCHOR_END: defaults

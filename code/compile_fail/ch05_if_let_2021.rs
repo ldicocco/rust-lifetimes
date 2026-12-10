@@ -3,18 +3,18 @@
 //! the whole `if let`, `else` branch included. Edition 2024 drops them before the
 //! `else` branch and accepts this code (see `code/examples/ch05_temporaries_2024.rs`).
 
+// ANCHOR: lines
 pub struct Lines<'a> {
     lines: &'a Vec<String>,
 }
 
-// ANCHOR: lines
 impl<'a> Lines<'a> {
     pub fn new(lines: &'a Vec<String>) -> Self {
         Lines { lines }
     }
 
     pub fn first(&self) -> Option<&'a str> {
-        self.lines.first().map(|line| line.as_str())
+        self.lines.first().map(String::as_str)
     }
 }
 

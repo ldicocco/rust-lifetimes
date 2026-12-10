@@ -47,7 +47,7 @@ You can see the erasure from inside a program. The full program is in
 
 ```rust
 fn first_word(text: &str) -> &str {
-    text.split(' ').next().unwrap_or("")
+    text.split_whitespace().next().unwrap_or("")
 }
 
 fn main() {
@@ -72,12 +72,12 @@ type_name::<&'static str>() = &str
 ```
 
 `first_word` is called once with a string literal, of type `&'static str`, and
-once with a borrow of a local `String`, whose region ends with `main`. The
+once with a borrow of a local `String`, whose region lies inside `main`. The
 compiler generates one piece of machine code for `first_word` and uses it for
 both calls: nothing in the generated code depends on the lifetime. The two kinds
-of reference have the same size and layout (the `assert_eq!` passes), and when
-we ask for the name of the type `&'static str`, the compiler answers `&str`: by
-the time code is generated, the `'static` is gone. (The documentation of
+of reference have the same layout and the same size (the `assert_eq!` passes),
+and when we ask for the name of the type `&'static str`, the compiler answers
+`&str`: by the time code is generated, the `'static` is gone. (The documentation of
 `std::any::type_name` warns that its exact text is a best-effort description that
 may change between compiler versions, so take that line as an illustration
 rather than a guarantee. The point does not depend on it.)
@@ -135,7 +135,7 @@ fn main() {
     let key = &config[..4]; // the borrow is created
     println!("key: {key}"); // last use of `key`: the borrow's region ends here
 
-    let moved = config; // fine: no borrow of `config` is live any more
+    let moved = config; // fine: no borrow of `config` is live anymore
     println!("moved: {moved}");
 } // `key` and `moved` go out of scope here
 ```
@@ -413,9 +413,9 @@ error[E0502]: cannot borrow `log` as immutable because it is also borrowed as mu
 
 Reading `log` creates a shared borrow (the `println!` macro borrows its
 arguments), and the mutable borrow held by `writer` is live, because `writer` is
-used on the next line. The error code is again E0502; only the order of the two
-borrows changed, and the headline says so: "cannot borrow `log` as *immutable*
-because it is also borrowed as *mutable*".
+used on the next line. The error code is E0502, as for the `push` of the previous
+section; only the order of the two borrows changed, and the headline says so:
+"cannot borrow `log` as *immutable* because it is also borrowed as *mutable*".
 
 Borrowing is not the only access that can conflict. Assigning a new value to a
 variable drops the old value, so it conflicts with any live borrow of it
@@ -499,8 +499,8 @@ mutably. A rule based on intervals of source text, "from the borrow to its last
 use", would cover every line from `let first` down to the `println!`, including
 the `push` written between them, and would reject this function.
 
-Add one use of `first` after the `if`, and the borrow becomes live on both
-branches, because both lead to that use
+Use `first` after the `if`, as this shorter variant does, and the borrow becomes
+live on both paths, because both lead to that use
 (`code/compile_fail/ch01_branch_conflict.rs`):
 
 ```rust
@@ -573,7 +573,8 @@ its uses are: it stays live after the loop ends, because the final `println!`
 uses `previous`.
 
 Now move the `println!` after the `push_str`, and the previous borrow must
-survive the mutation (`code/compile_fail/ch01_loop_conflict.rs`):
+survive the mutation (`code/compile_fail/ch01_loop_conflict.rs`; the separator is
+left out to keep the program short):
 
 ```rust
 pub fn caller() {
@@ -582,7 +583,7 @@ pub fn caller() {
     for word in ["regions", "not", "durations"] {
         let start = transcript.len();
         transcript.push_str(word);
-        println!("{previous} -> {word}"); // uses the borrow made last time round
+        println!("{previous} -> {word}"); // uses the previous iteration's borrow
         previous = &transcript[start..];
     }
 }
@@ -594,7 +595,7 @@ error[E0502]: cannot borrow `transcript` as mutable because it is also borrowed 
    |
 11 |         transcript.push_str(word);
    |         ^^^^^^^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
-12 |         println!("{previous} -> {word}"); // uses the borrow made last time round
+12 |         println!("{previous} -> {word}"); // uses the previous iteration's borrow
    |                    -------- immutable borrow later used here
 13 |         previous = &transcript[start..];
    |                     ---------- immutable borrow occurs here
@@ -917,8 +918,9 @@ The labels used in this chapter, and what each one marks:
 | `... later used here` | the use that keeps a borrow live across a conflict |
 | `type annotation requires that ...` | a written type that imposes a region |
 
-Every fix removes one of the three ingredients of the timeline. For the dangling
-caller, all of these work:
+Every fix removes one of the three ingredients of the timeline, or the
+requirement that ties them together. For the dangling caller, the first three of
+these work:
 
 - **Use the result earlier**, while the borrowed value still exists: move the
   `println!` into the inner block (the `use_inside` caller above).
@@ -940,7 +942,8 @@ fn own_result() {
 ```
 
 - **Correct the contract**, when the signature promises less than the function
-  could: that was the fix for `first`, whose result never borrows from `y`.
+  could. That does not apply to `longest`, which may really return `y`, but it
+  was the fix for `first`, whose result never borrows from `y`.
 
 Which fix is right depends on what the program means; the diagnostic only tells
 you that the current combination is contradictory. Chapter 14 discusses the
@@ -963,7 +966,7 @@ one place; the last column says where each form is explained in depth.
 | `use<'a, T>` | "uses `'a` and `T`" | what an `impl Trait` may capture | Chapter 8 |
 
 Every form in the table appears in `code/examples/ch01_notation.rs`, which
-compiles; each function is a minimal use of one form:
+compiles; each item is a minimal use of one form:
 
 ```rust
 // `'a` names a region; `&'a T` is a shared reference valid throughout it.
@@ -1029,12 +1032,12 @@ expected, which is why `either` can return `b`, a `&'long str`, as a
 to it inside other types.
 
 The bound **`T: 'a`** applies the same idea to a type: every reference (and every
-lifetime parameter) inside `T` outlives `'a`. A type that contains no borrows at
-all, such as `String` or `u64`, outlives every lifetime, including `'static`.
-That is why `boxed` can be called with a `&str` borrowed from `text`: `T` is
-`&'x str` for the region `'x` of that borrow, and the bound `T: 'a` holds for any
-`'a` inside `'x`. Chapter 7 is about the most common such bound, `T: 'static`,
-and why it does not mean "lives forever".
+lifetime parameter) inside `T` outlives `'a`. This is why `boxed` can be called
+with a `&str` borrowed from `text`: `T` is `&'x str` for the region `'x` of that
+borrow, and the bound `T: 'a` holds for any `'a` inside `'x`. A type that
+contains no borrows at all, such as `String` or `u64`, outlives every lifetime,
+including `'static`. Chapter 7 is about the most common such bound,
+`T: 'static`, and why it does not mean "lives forever".
 
 ### Implied bounds
 
@@ -1053,11 +1056,11 @@ fn inner<'a, 'b>(outer: &'a &'b str) -> &'a str {
 }
 
 // No parameter type implies `'b: 'a` here, so the signature must say it.
-fn pick<'a, 'b>(x: &'a str, y: &'b str, first: bool) -> &'a str
+fn longest<'a, 'b>(x: &'a str, y: &'b str) -> &'a str
 where
     'b: 'a,
 {
-    if first { x } else { y }
+    if x.len() >= y.len() { x } else { y }
 }
 
 // A field `&'a T` implies `T: 'a`: the struct need not write it.
@@ -1081,11 +1084,12 @@ port = 8080
   valid for `'b`. That type is well formed only if `&'b str: 'a`, that is, if
   `'b: 'a`. So the body may return the inner `&'b str` as a `&'a str`, without
   any `where` clause.
-- `pick` has the same body as the rejected `longest` above, but its parameters
-  are two separate references, and nothing in their types relates `'a` and `'b`.
-  The relation must be written, and the `where 'b: 'a` clause is exactly the
-  bound that the `help` line suggested. Now the body compiles, and every caller
-  must pass a `y` that is valid at least as long as `x`'s region.
+- `longest` is the rejected function of `ch01_body_vs_signature.rs`, plus a
+  `where` clause. Its parameters are two separate references, and nothing in
+  their types relates `'a` and `'b`, so the relation must be written: the
+  `where 'b: 'a` clause is exactly the bound that the `help` line suggested. Now
+  the body compiles, and every caller must pass a `y` that is valid throughout
+  `'a`.
 - `Labeled<'a, T>` has a field of type `&'a T`, which implies `T: 'a`. The struct
   does not have to say so, and neither does `value_of`, whose parameter type
   mentions `Labeled<'a, T>`. Older code often writes `struct Labeled<'a, T: 'a>`;
@@ -1189,8 +1193,8 @@ before the next begins, are fine (`ch01_aliasing.rs`).
 
 4. Fix `code/compile_fail/ch01_longest_dangling.rs` in three different ways: by
    moving the use, by moving a declaration, and by owning the result. For each
-   fix, say which of the three labels of the original diagnostic it makes
-   disappear.
+   fix, say which of the three secondary labels of the original diagnostic it
+   makes disappear.
    *Hint:* `code/examples/ch01_longest.rs` shows two of the fixes; the third
    moves `let inner` next to `let outer`.
 

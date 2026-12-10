@@ -5,7 +5,6 @@
 //! Run with: `cargo run --example ch11_trait_send_bound`
 
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Waker};

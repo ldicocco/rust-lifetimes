@@ -20,7 +20,7 @@ pub struct Words;
 impl Parse for Words {
     type Output<'a> = Vec<&'a str>;
 
-    fn parse<'a>(input: &'a str) -> Vec<&'a str> {
+    fn parse(input: &str) -> Vec<&str> {
         input.split_whitespace().collect()
     }
 }

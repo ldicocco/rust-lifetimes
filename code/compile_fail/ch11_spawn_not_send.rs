@@ -1,7 +1,6 @@
 // harness: compile-fail "future cannot be sent between threads safely"
 //! A future that holds an `Rc` across an `.await` is not `Send`.
 
-use std::future::Future;
 use std::rc::Rc;
 
 pub fn spawn<F>(task: F)

@@ -2,7 +2,6 @@
 //! `F: Fn(&str) -> Fut` names one future type for every lifetime, but the
 //! future of an `async fn` borrows its argument, so its type depends on it.
 
-use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 

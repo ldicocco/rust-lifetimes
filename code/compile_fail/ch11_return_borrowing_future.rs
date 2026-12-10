@@ -1,8 +1,6 @@
 // harness: compile-fail E0597
 //! A function cannot return a future that borrows one of its own locals.
 
-use std::future::Future;
-
 async fn count_words(text: &str) -> usize {
     text.split_whitespace().count()
 }

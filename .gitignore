@@ -3,6 +3,8 @@ target/
 
 # Book build intermediates (tools/pdf_build.py)
 /book/.build/
+# Single-chapter PDFs (`build_book.py pdf --only N`); only the book PDF is kept
+/book/chapters/*.pdf
 
 # Python
 __pycache__/
