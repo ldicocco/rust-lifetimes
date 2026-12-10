@@ -1,5 +1,5 @@
 // harness: compile-fail E0582 E0316 E0658
-//! Things a `for<..>` binder cannot do on stable Rust 1.99.
+//! Things a `for<..>` binder cannot do on stable Rust 1.100.
 
 // ANCHOR: limits
 // 1. A bound lifetime used only in the output.

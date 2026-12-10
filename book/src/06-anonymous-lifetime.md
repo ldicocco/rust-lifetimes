@@ -412,9 +412,12 @@ than it is: nothing is stored anywhere. In `report`, the parameter `&dyn Shape`
 means `&'1 (dyn Shape + '1)` (Chapter 8 explains why), so the object behind it
 may borrow data that lives only for `'1`. Calling `describe` requires a
 `dyn Shape + 'static`, so it requires `'1` to outlive `'static`, and in the
-compiler's words, the borrow "escapes" into a context that demands more. The note
-names the culprit: "the used `impl` has a `'static` requirement", "this has an
-implicit `'static` lifetime requirement". The help relaxes it with `'_`:
+compiler's words, the borrow "escapes" into a context that demands more. The
+first note names the culprit: "the used `impl` has a `'static` requirement",
+"this has an implicit `'static` lifetime requirement". The second note says it
+again, and writes out the type the `impl` is for: `describe` is a method of
+`dyn Shape + 'static`, the type the default produced. The help relaxes the
+requirement with `'_`:
 
 ```rust
 {{#include ../../code/examples/ch06_dyn_borrow.rs:impl_dyn}}

@@ -202,7 +202,7 @@ result to the owner of the memory.
 ### Who promises the lifetime?
 
 Several standard library functions return references with unbounded lifetimes.
-Here are four, from the 1.99 source, without their `const` qualifiers:
+Here are four, from the 1.100 source, without their `const` qualifiers:
 
 | Function | Signature | Lifetime of the result |
 |---|---|---|
@@ -363,7 +363,7 @@ to its raw pointers.
 
 The marker also decides the variance of the type, which is the part that is easy
 to get wrong. Here are the common choices, with what they mean for a lifetime
-`'a` and a type `T` (the auto-trait column was checked with rustc 1.99):
+`'a` and a type `T` (the auto-trait column was checked with rustc 1.100):
 
 | Marker | Variance | Also |
 |---|---|---|
@@ -826,7 +826,7 @@ fn record_in_vec() -> usize {
 ```
 
 `Vec` has a `Drop` impl too. The difference is a promise written into it. In the
-standard library's source, it reads like this (simplified: the 1.99 source also
+standard library's source, it reads like this (simplified: the 1.100 source also
 carries `const` annotations):
 
 ```rust
@@ -845,7 +845,7 @@ tells the drop check that dropping a `Vec<T>` drops `T` values. That matters whe
 through `T`. For a `Vec<&String>`, dropping a `&String` does nothing, so the
 borrow may dangle.
 
-The attribute is unstable. On stable Rust 1.99 it is E0658
+The attribute is unstable. On stable Rust 1.100 it is E0658
 (`code/compile_fail/ch13_may_dangle_unstable.rs`):
 
 ```rust

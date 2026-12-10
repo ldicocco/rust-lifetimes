@@ -6,6 +6,9 @@
 name = "book-examples"
 version = "0.1.0"
 edition = "2024"
+# The book is checked against exactly this release (see rust-toolchain.toml):
+# its diagnostics differ from one compiler to the next.
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 publish = false
 

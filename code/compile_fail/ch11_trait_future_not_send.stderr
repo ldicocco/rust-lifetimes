@@ -17,7 +17,6 @@ note: required by a bound in `spawn`
   --> compile_fail/ch11_trait_future_not_send.rs:10:30
    |
  8 | pub fn spawn<F>(task: F)
-   |        ----- required by a bound in this function
  9 | where
 10 |     F: Future<Output = ()> + Send + 'static,
    |                              ^^^^ required by this bound in `spawn`

@@ -4,7 +4,7 @@ error[E0521]: borrowed data escapes outside of function
 47 | pub fn reverse_triples(values: &mut Vec<i32>) {
    |                        ------  - let's call the lifetime of this reference `'1`
    |                        |
-   |                        `values` is a reference that is only valid in the function body
+   |                        `values` is only valid in the function body
 ...
 53 |     windows.for_each(|triple| triple.reverse());
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

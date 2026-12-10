@@ -39,7 +39,7 @@ names). The README explains how to build the book and run the code.
 ## 2. Accuracy
 
 1. **Every Rust snippet that claims to be working code comes from a file that
-   compiles** with the pinned toolchain (Rust 1.99.0, edition 2024, see
+   compiles** with the pinned toolchain (Rust 1.100.0, edition 2024, see
    `code/rust-toolchain.toml`), included with `{{#include}}` (section 4). A
    fragment that is not compiled (pseudo-code, a partial signature, an
    expansion such as "the compiler reads this as ...", unstable syntax) uses the
@@ -52,7 +52,7 @@ names). The README explains how to build the book and run the code.
    which `tools/run_examples.py --bless` captures from a real run.
 4. **Verify every API, error code and message against the installed toolchain**,
    not against memory. Much of what is online describes older editions (2015,
-   2018, 2021) and older compilers. The standard library docs for 1.99 and
+   2018, 2021) and older compilers. The standard library docs for 1.100 and
    `rustc --explain E0xxx` are the reference.
 5. **Edition-specific behavior** is stated with the edition: the book targets
    edition 2024, and shows edition 2021 behavior only where the change matters to

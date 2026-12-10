@@ -81,7 +81,7 @@ now hold `&History` at the same time and both record entries:
 ### What `borrow` returns
 
 The signatures explain everything else. Simplified from the standard library's
-source (Rust 1.99; attributes, `const` and the `?Sized` bounds omitted), they read:
+source (Rust 1.100; attributes, `const` and the `?Sized` bounds omitted), they read:
 
 ```rust,ignore
 impl<T> RefCell<T> {
@@ -517,7 +517,7 @@ lives, which should still be short. `'static` describes the *mutex*, not the
 critical section.
 
 One tool you might look for is missing on stable Rust: there is no `MutexGuard::map`
-to narrow a guard the way `Ref::map` does. In Rust 1.99, `MappedMutexGuard` and
+to narrow a guard the way `Ref::map` does. In Rust 1.100, `MappedMutexGuard` and
 the `map` functions of the lock guards are unstable (feature
 `mapped_lock_guards`, tracking issue rust-lang/rust#117108). For a `Mutex`, use
 the closure or the owned-copy design from the `RefCell` section, or return the

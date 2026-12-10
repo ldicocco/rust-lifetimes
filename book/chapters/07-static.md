@@ -485,7 +485,7 @@ name, so it asks for the only one that is guaranteed to be long enough.
 
 ### Threads: `spawn` and `thread::scope`
 
-Here is the signature of `thread::spawn` in Rust 1.99, without its attributes and
+Here is the signature of `thread::spawn` in Rust 1.100, without its attributes and
 documentation:
 
 ```rust
@@ -564,32 +564,47 @@ reports a different error:
 
 ```text
 error[E0521]: borrowed data escapes outside of function
- --> compile_fail/ch07_spawn_param.rs:9:18
-  |
-8 | pub fn count_in_background(words: &[String]) -> usize {
-  |                            -----  - let's call the lifetime of this reference `'1`
-  |                            |
-  |                            `words` is a reference that is only valid in the function body
-9 |     let handle = thread::spawn(move || words.len()); // moves the *reference* in
-  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |                  |
-  |                  `words` escapes the function body here
-  |                  argument requires that `'1` must outlive `'static`
+   --> compile_fail/ch07_spawn_param.rs:9:18
+    |
+  8 | pub fn count_in_background(words: &[String]) -> usize {
+    |                            -----  - let's call the lifetime of this reference `'1`
+    |                            |
+    |                            `words` is only valid in the function body
+  9 |     let handle = thread::spawn(move || words.len()); // moves the *reference* in
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |                  |
+    |                  `words` escapes the function body here
+    |                  argument requires that `'1` must outlive `'static`
+    |
+note: `'static` lifetime requirement from `spawn` introduced here
+   --> /rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/std/src/thread/functions.rs:128:15
+    |
+125 | pub fn spawn<F, T>(f: F) -> JoinHandle<T>
+...
+128 |     F: Send + 'static,
+    |               ^^^^^^^ lifetime requirement introduced here
+129 |     T: Send + 'static,
+    |               ^^^^^^^ lifetime requirement introduced here
 ```
 
 E0521, "borrowed data escapes outside of function", appears when a borrow that
 came in through a parameter flows into something that must outlive the function.
 Read it label by label:
 
-- "`words` is a reference that is only valid in the function body": from the
-  function's point of view, the lifetime of `words` is chosen by the caller and
-  covers at least the call, but nothing more is known about it.
+- "`words` is only valid in the function body": from the function's point of
+  view, the lifetime of `words` is chosen by the caller and covers at least the
+  call, but nothing more is known about it.
 - "let's call the lifetime of this reference `'1`": the parameter's lifetime is
   elided, so it has no name; rustc invents one (`'1`) to talk about it.
 - "`words` escapes the function body here": the call to `spawn`, which wants to
   keep the closure, and therefore the borrow, for an unknown time.
 - "argument requires that `'1` must outlive `'static`": the requirement that
   cannot be proved. The caller might pass a borrow of a local of its own.
+- "`'static` lifetime requirement from `spawn` introduced here": the note says
+  who asks. It quotes the signature of `spawn` shown above from the standard
+  library's source and points at its two `'static` bounds. The one that fails
+  is the bound on `F`, the closure that holds `words`; the result `T` is a
+  `usize`, which is `'static`.
 
 There are two honest fixes. Either the thread owns the data (take a `Vec<String>`
 or an `Arc<[String]>` parameter, or clone inside the function), or the thread

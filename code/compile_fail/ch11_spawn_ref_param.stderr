@@ -4,7 +4,7 @@ error[E0521]: borrowed data escapes outside of function
 15 |   pub fn spawn_report(config: &str) {
    |                       ------  - let's call the lifetime of this reference `'1`
    |                       |
-   |                       `config` is a reference that is only valid in the function body
+   |                       `config` is only valid in the function body
 16 | /     spawn(async move {
 17 | |         println!("{} words", config.split_whitespace().count());
 18 | |     });
@@ -12,3 +12,11 @@ error[E0521]: borrowed data escapes outside of function
    | |      |
    | |______`config` escapes the function body here
    |        argument requires that `'1` must outlive `'static`
+   |
+note: `'static` lifetime requirement from `spawn` introduced here
+  --> compile_fail/ch11_spawn_ref_param.rs:9:37
+   |
+ 7 | pub fn spawn<F>(task: F)
+ 8 | where
+ 9 |     F: Future<Output = ()> + Send + 'static,
+   |                                     ^^^^^^^ lifetime requirement introduced here

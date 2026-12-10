@@ -11,7 +11,7 @@ error[E0658]: `for<...>` binders for closures are experimental
    |               ^^^^^^^
    |
    = note: see issue #97362 <https://github.com/rust-lang/rust/issues/97362> for more information
-   = help: consider removing `for<...>`
+   = help: consider using a type annotation instead: `let closure: for<...> fn(...) -> ... = /* closure */;`
 
 error[E0658]: only lifetime parameters can be used in this context
   --> compile_fail/ch09_binder_limits.rs:24:12

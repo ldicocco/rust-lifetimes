@@ -543,7 +543,7 @@ error[E0521]: borrowed data escapes outside of function
 15 |   pub fn spawn_report(config: &str) {
    |                       ------  - let's call the lifetime of this reference `'1`
    |                       |
-   |                       `config` is a reference that is only valid in the function body
+   |                       `config` is only valid in the function body
 16 | /     spawn(async move {
 17 | |         println!("{} words", config.split_whitespace().count());
 18 | |     });
@@ -551,12 +551,21 @@ error[E0521]: borrowed data escapes outside of function
    | |      |
    | |______`config` escapes the function body here
    |        argument requires that `'1` must outlive `'static`
+   |
+note: `'static` lifetime requirement from `spawn` introduced here
+  --> compile_fail/ch11_spawn_ref_param.rs:9:37
+   |
+ 7 | pub fn spawn<F>(task: F)
+ 8 | where
+ 9 |     F: Future<Output = ()> + Send + 'static,
+   |                                     ^^^^^^^ lifetime requirement introduced here
 ```
 
 E0521, "borrowed data escapes outside of function", is read label by label in
 Chapter 7. "`config` escapes the function body here" points at the whole call to
-`spawn`, and "argument requires that `'1` must outlive `'static`" is the
-requirement no caller-chosen lifetime can meet. The fixes are the ones for
+`spawn`, "argument requires that `'1` must outlive `'static`" is the
+requirement no caller-chosen lifetime can meet, and the note points at the
+`'static` in the bound of `spawn` that asks for it. The fixes are the ones for
 threads: take an owned parameter (`String`, `Arc<str>`), or clone the data into
 the task before spawning.
 
@@ -599,7 +608,6 @@ note: required by a bound in `spawn`
   --> compile_fail/ch11_spawn_not_send.rs:9:30
    |
  7 | pub fn spawn<F>(task: F)
-   |        ----- required by a bound in this function
  8 | where
  9 |     F: Future<Output = ()> + Send + 'static,
    |                              ^^^^ required by this bound in `spawn`
@@ -1003,7 +1011,6 @@ note: required by a bound in `spawn`
   --> compile_fail/ch11_trait_future_not_send.rs:10:30
    |
  8 | pub fn spawn<F>(task: F)
-   |        ----- required by a bound in this function
  9 | where
 10 |     F: Future<Output = ()> + Send + 'static,
    |                              ^^^^ required by this bound in `spawn`
@@ -1125,7 +1132,7 @@ error[E0658]: return type notation is experimental
 
 `T::fetch(..): Send` means "the future returned by `T::fetch`, whatever its
 arguments, is `Send`". With `#![feature(return_type_notation)]`, the nightly
-compiler of 2026-10-08 accepts this program; on stable Rust 1.99 it is E0658, and
+compiler of 2026-10-08 accepts this program; on stable Rust 1.100 it is E0658, and
 issue #109417 tracks it. Check the current status before relying on it.
 
 ## Common confusions

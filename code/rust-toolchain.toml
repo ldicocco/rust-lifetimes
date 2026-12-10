@@ -4,5 +4,5 @@
 # installed rustc quotes standard-library code in some notes, which the
 # diagnostic snapshots contain.
 [toolchain]
-channel = "1.99.0"
+channel = "1.100.0"
 components = ["rustfmt", "rust-src"]

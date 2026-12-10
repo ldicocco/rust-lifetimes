@@ -1,4 +1,4 @@
-// How rustc 1.99 picks the lifetime bound of `dyn Trait` when none is written.
+// How rustc 1.100 picks the lifetime bound of `dyn Trait` when none is written.
 digraph G {
   graph [bgcolor="white", fontname="Helvetica", fontsize=11, pad=0.2, nodesep=0.35, ranksep=0.45];
   node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11,

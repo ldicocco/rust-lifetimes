@@ -958,16 +958,16 @@ error[E0521]: borrowed data escapes outside of closure
 14 |     for_each_line(text, |line| kept.push(line));
    |                          ----  ^^^^^^^^^^^^^^^ `line` escapes the closure body here
    |                          |
-   |                          `line` is a reference that is only valid in the closure body
+   |                          `line` is only valid in the closure body
    |
    = note: requirement occurs because of a mutable reference to `Vec<&str>`
    = note: mutable references are invariant over their type parameter
    = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
 ```
 
-E0521 again, this time "borrowed data escapes outside of closure". "`line` is a
-reference that is only valid in the closure body": as far as the closure knows,
-the borrow could end as soon as the call returns. "`line` escapes the closure body
+E0521 again, this time "borrowed data escapes outside of closure". "`line` is
+only valid in the closure body": as far as the closure knows, the borrow could
+end as soon as the call returns. "`line` escapes the closure body
 here": pushing it into `kept`, which lives outside the closure. The notes explain
 why the compiler cannot simply pick a longer lifetime: `kept` is reached through a
 mutable reference, and `Vec<&str>` is invariant behind it (Chapter 4).

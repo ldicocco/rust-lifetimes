@@ -24,11 +24,11 @@ workspace pins its compiler in `code/rust-toolchain.toml`:
 # installed rustc quotes standard-library code in some notes, which the
 # diagnostic snapshots contain.
 [toolchain]
-channel = "1.99.0"
+channel = "1.100.0"
 components = ["rustfmt", "rust-src"]
 ```
 
-You do not need to install Rust 1.99 by hand: the first time you run `cargo` or
+You do not need to install Rust 1.100 by hand: the first time you run `cargo` or
 `rustc` inside `code/`, rustup reads this file and installs the toolchain with the
 two listed components. `rust-src` is the source of the standard library. Editors
 need it to navigate into the standard library, and with it installed rustc quotes
@@ -37,8 +37,8 @@ To check which compiler is active:
 
 ```sh
 cd code
-rustup show active-toolchain   # 1.99.0-... (overridden by '.../code/rust-toolchain.toml')
-rustc --version                # rustc 1.99.0 (b940084d7 2026-09-28)
+rustup show active-toolchain   # 1.100.0-... (overridden by '.../code/rust-toolchain.toml')
+rustc --version                # rustc 1.100.0 (0ef1bc386 2026-11-09)
 ```
 
 If you use rust-analyzer, note that the workspace is one directory below the
@@ -158,7 +158,7 @@ rustc +nightly --edition 2024 --crate-type lib --emit=metadata \
       -o /tmp/out.rmeta compile_fail/ch05_nll_case3.rs
 ```
 
-On stable Rust 1.99 this program is rejected with E0502 (that is why it is in
+On stable Rust 1.100 this program is rejected with E0502 (that is why it is in
 `compile_fail/`); with the nightly of 2026-10-08 it compiles. Adding
 `-Zpolonius=off` to the nightly command switches Polonius off again, and the
 error comes back.
@@ -181,7 +181,7 @@ python3 tools/build_book.py all     # diagrams, per-chapter Markdown and PDFs, t
 
 ## Summary
 
-- The compiler is pinned in `code/rust-toolchain.toml` (Rust 1.99.0, edition
+- The compiler is pinned in `code/rust-toolchain.toml` (Rust 1.100.0, edition
   2024); rustup installs it on first use.
 - Run an example with `cargo run --example chNN_name` from `code/`.
 - Compile a rejected program with

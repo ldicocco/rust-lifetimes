@@ -717,7 +717,7 @@ not tie the two together: the function elision rules of Chapter 3 do not apply
 to closure annotations, so the `&str` in the return type gets a lifetime of its
 own, `'2`, unrelated to the argument's `'1`.
 
-There are three reliable fixes (`code/examples/ch09_closure_fixes.rs`):
+There are four reliable fixes (`code/examples/ch09_closure_fixes.rs`):
 
 ```rust
 /// Identity function whose only job is to give the closure an expected
@@ -743,11 +743,14 @@ let n = apply(|s| s.trim(), &text);
 let a = hr(|s| s.split(' ').next().unwrap_or(""));
 // 3. Use a fn item: it is generic over the (late-bound) lifetime.
 let b = first_word;
-println!("{n} {} {}", a(&text), b(&text));
+// 4. Coerce a closure that captures nothing to a function pointer type. With
+//    elision, `fn(&str) -> &str` is `for<'a> fn(&'a str) -> &'a str`.
+let c: fn(&str) -> &str = |s| s.rsplit(' ').next().unwrap_or("");
+println!("{n} {} {} {}", a(&text), b(&text), c(&text));
 ```
 
 ```text
-11 hello hello
+11 hello hello world
 ```
 
 1. **Pass the closure directly** to a function with a higher-ranked `Fn` bound.
@@ -759,10 +762,16 @@ println!("{n} {} {}", a(&text), b(&text));
    the expected signature at the point where the closure is written.
 3. **Use a `fn` item.** A function with elided lifetimes is generic over them at
    each call, so `first_word` already has the signature you want.
+4. **Give the binding a function pointer type**, if the closure captures
+   nothing. Elision works in function pointer types as in signatures, so
+   `fn(&str) -> &str` is the higher-ranked `for<'a> fn(&'a str) -> &'a str`,
+   and the closure is checked against it when it is coerced. A closure that
+   captures a variable cannot become a function pointer; use one of the first
+   two fixes for it.
 
 Rust has a syntax that would say this directly, a binder on the closure itself:
 `for<'a> |s: &'a str| -> &'a str { ... }` (RFC 3216, "closure lifetime binder").
-As of Rust 1.99 it is unstable (tracking issue
+As of Rust 1.100 it is unstable (tracking issue
 https://github.com/rust-lang/rust/issues/97362); you will see the error it
 produces on stable at the end of this chapter.
 
@@ -974,7 +983,7 @@ note: the late bound lifetime parameter is introduced here
 
 ## The limits of `for<..>`
 
-Higher-ranked bounds on stable Rust 1.99 have a few hard edges. This file
+Higher-ranked bounds on stable Rust 1.100 have a few hard edges. This file
 collects four of them (`code/compile_fail/ch09_binder_limits.rs`):
 
 ```rust
@@ -1023,7 +1032,7 @@ error[E0658]: `for<...>` binders for closures are experimental
    |               ^^^^^^^
    |
    = note: see issue #97362 <https://github.com/rust-lang/rust/issues/97362> for more information
-   = help: consider removing `for<...>`
+   = help: consider using a type annotation instead: `let closure: for<...> fn(...) -> ... = /* closure */;`
 
 error[E0658]: only lifetime parameters can be used in this context
   --> compile_fail/ch09_binder_limits.rs:24:12
@@ -1040,7 +1049,7 @@ error[E0582]: binding for associated type `Output` references lifetime `'a`, whi
   |                        ^^^^^^^
 ```
 
-| Construct | Result in Rust 1.99 | What to do |
+| Construct | Result in Rust 1.100 | What to do |
 |---|---|---|
 | `for<'a> Fn() -> &'a str` | E0582 | The result would be valid for any lifetime the caller wants, which only `'static` data can be: write `Fn() -> &'static str`. |
 | `for<'a> F: for<'b> Fn(..)` | E0316 | Use one binder: `F: for<'a, 'b> Fn(&'a str, &'b str)`. |
@@ -1054,6 +1063,13 @@ caller of `f` could pick *any* `'a`. The bound would describe a function that ca
 conjure a reference valid for arbitrarily long, which is what `'static` already
 says. The same E0582 appears for traits with associated types
 (`for<'a> Tr<Assoc = &'a str>` where `'a` is not in the trait's own parameters).
+
+The help under the closure binder error, "consider using a type annotation
+instead", points to a stable way to get the same signature: give the binding a
+function pointer type with a binder, `let closure: for<...> fn(...) -> ...`.
+That is fix 4 of *Closures that return references*, and like that fix it works
+only for a closure that captures nothing. With elision you can usually leave
+the `for<..>` out.
 
 The last row has a consequence that you will meet in Chapter 10. A binder ranges
 over *all* lifetimes, including lifetimes much longer than the types involved,

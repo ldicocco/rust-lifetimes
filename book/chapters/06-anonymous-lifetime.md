@@ -646,7 +646,7 @@ error[E0521]: borrowed data escapes outside of function
 16 | pub fn report(shape: &dyn Shape) -> String {
    |               -----  - let's call the lifetime of this reference `'1`
    |               |
-   |               `shape` is a reference that is only valid in the function body
+   |               `shape` is only valid in the function body
 17 |     shape.describe()
    |     ^^^^^^^^^^^^^^^^
    |     |
@@ -660,6 +660,13 @@ note: the used `impl` has a `'static` requirement
    |          ^^^^^ this has an implicit `'static` lifetime requirement
 11 |     pub fn describe(&self) -> String {
    |            -------- calling this method introduces the `impl`'s `'static` requirement
+note: `'static` lifetime requirement from `<(dyn Shape + 'static)>::describe` introduced here
+  --> compile_fail/ch06_impl_dyn_static.rs:10:6
+   |
+10 | impl dyn Shape {
+   |      ^^^^^^^^^ `dyn Trait` introduces an implicit `'static` lifetime requirement
+11 |     pub fn describe(&self) -> String {
+   |
 help: consider relaxing the implicit `'static` requirement
    |
 10 | impl dyn Shape + '_ {
@@ -671,9 +678,12 @@ than it is: nothing is stored anywhere. In `report`, the parameter `&dyn Shape`
 means `&'1 (dyn Shape + '1)` (Chapter 8 explains why), so the object behind it
 may borrow data that lives only for `'1`. Calling `describe` requires a
 `dyn Shape + 'static`, so it requires `'1` to outlive `'static`, and in the
-compiler's words, the borrow "escapes" into a context that demands more. The note
-names the culprit: "the used `impl` has a `'static` requirement", "this has an
-implicit `'static` lifetime requirement". The help relaxes it with `'_`:
+compiler's words, the borrow "escapes" into a context that demands more. The
+first note names the culprit: "the used `impl` has a `'static` requirement",
+"this has an implicit `'static` lifetime requirement". The second note says it
+again, and writes out the type the `impl` is for: `describe` is a method of
+`dyn Shape + 'static`, the type the default produced. The help relaxes the
+requirement with `'_`:
 
 ```rust
 trait Shape {

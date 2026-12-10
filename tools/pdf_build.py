@@ -134,7 +134,7 @@ def about_page(date: str) -> str:
 
 Copyright © 2026 #book-author
 
-First edition, {date}. This book targets *Rust 1.99* (edition 2024). The code
+First edition, {date}. This book targets *Rust 1.100* (edition 2024). The code
 uses only the standard library.
 
 Every program shown in this book is part of the accompanying `code/` directory, a

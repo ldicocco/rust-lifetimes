@@ -260,7 +260,7 @@
   v(0.4em)
   grid(
     columns: (1fr, auto),
-    text(font: sans, size: 10pt, fill: muted)[Rust 1.99 · edition 2024],
+    text(font: sans, size: 10pt, fill: muted)[Rust 1.100 · edition 2024],
     text(font: sans, size: 10pt, fill: muted)[#edition · #date],
   )
   pagebreak()

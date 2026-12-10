@@ -538,9 +538,9 @@ collect the lines:
 {{#include ../../code/compile_fail/ch14_callback_keeps_borrow.stderr}}
 ```
 
-E0521 again, this time "borrowed data escapes outside of closure". "`line` is a
-reference that is only valid in the closure body": as far as the closure knows,
-the borrow could end as soon as the call returns. "`line` escapes the closure body
+E0521 again, this time "borrowed data escapes outside of closure". "`line` is
+only valid in the closure body": as far as the closure knows, the borrow could
+end as soon as the call returns. "`line` escapes the closure body
 here": pushing it into `kept`, which lives outside the closure. The notes explain
 why the compiler cannot simply pick a longer lifetime: `kept` is reached through a
 mutable reference, and `Vec<&str>` is invariant behind it (Chapter 4).

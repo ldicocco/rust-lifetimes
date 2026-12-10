@@ -22,7 +22,7 @@ value requires that `'1` must outlive `'static`" for code that never mentions
 **In this chapter you will learn:**
 
 - what the lifetime bound of a trait object means, and the complete rules for
-  its default, as rustc 1.99 applies them (the Reference describes them
+  its default, as rustc 1.100 applies them (the Reference describes them
   inaccurately);
 - why `Box<dyn Error>` and `?` reject errors that borrow their input, and the two
   ways out;
@@ -207,7 +207,7 @@ becomes one more lifetime for the borrow checker to infer.
 
 ### The rules
 
-Behind the table are three rules, which rustc 1.99 applies in this order:
+Behind the table are three rules, which rustc 1.100 applies in this order:
 
 1. **The trait's own bounds.** If the trait, or one of its supertraits, declares
    a lifetime bound on `Self` (`trait Plugin: 'static`, `trait Source<'a>: 'a`),
@@ -221,7 +221,7 @@ Behind the table are three rules, which rustc 1.99 applies in this order:
    `'static` everywhere else: in signatures, struct fields, type aliases and
    `impl` headers (Chapter 6 showed `impl dyn Shape`).
 
-![The default lifetime bound of a trait object, as rustc 1.99 chooses it: the trait's bounds first, then the containing type, then inference in bodies and 'static elsewhere.](../images/ch08-object-defaults.svg)
+![The default lifetime bound of a trait object, as rustc 1.100 chooses it: the trait's bounds first, then the containing type, then inference in bodies and 'static elsewhere.](../images/ch08-object-defaults.svg)
 
 > [!NOTE]
 > The Rust Reference describes these defaults in its page on lifetime elision
@@ -231,7 +231,7 @@ Behind the table are three rules, which rustc 1.99 applies in this order:
 > (https://github.com/rust-lang/reference/issues/1407) collects the differences,
 > and the open pull request rust-lang/reference#2281 reorders the rules to match
 > rustc, which "looks at the outlives-bounds of the principal trait (and its
-> supertraits) *first*". This chapter describes what rustc 1.99 does, checked by
+> supertraits) *first*". This chapter describes what rustc 1.100 does, checked by
 > the programs shown. Rust 1.98 also fixed the defaults inside trait references
 > and associated-type paths (rust-lang/rust#129543), a rare case that this
 > chapter does not cover.
@@ -386,7 +386,7 @@ help: to declare that the trait object captures data from argument `text`, you c
 ```
 
 The Reference says that `Box<dyn Source<'a>>` means `Box<dyn Source<'a> + 'a>`,
-and rustc 1.99 reads it as `Box<dyn Source<'a> + 'static>`. The difference is
+and rustc 1.100 reads it as `Box<dyn Source<'a> + 'static>`. The difference is
 that the `'a` of `boxed_source` is a *late-bound* lifetime, a technical
 distinction that Chapter 9 explains; rule 1 applies only when the trait's
 lifetime argument is an ordinary, *early-bound* parameter, as in the type alias.
@@ -1012,7 +1012,7 @@ fn char_count(s: &str) -> impl Display + use<> {
 }
 ```
 
-`use<..>` follows a few rules, all checked by rustc 1.99:
+`use<..>` follows a few rules, all checked by rustc 1.100:
 
 - It lists the generic parameters that the hidden type may use: lifetimes, type
   parameters and const parameters. `use<'_>` names the lifetime that elision
@@ -1207,7 +1207,7 @@ help: add a `use<...>` bound to explicitly capture `'_`
 
 E0700 says that the hidden type uses a lifetime the opaque type does not capture:
 "hidden type `Chars<'_>` captures the anonymous lifetime defined here", pointing
-at `&str`. rustc 1.99 suggests `use<'_>`. Older compilers suggested `+ '_`, and
+at `&str`. rustc 1.100 suggests `use<'_>`. Older compilers suggested `+ '_`, and
 that is the fix you will find in 2021 code: mentioning `'_` in a bound made it
 captured. The same file contains both fixes, and the only error reported is the
 one above, so edition 2021 accepts both:
@@ -1447,7 +1447,7 @@ help: consider introducing a named lifetime parameter
 
 E0658, "anonymous lifetimes in `impl Trait` are unstable": neither `'_` nor an
 elided `&` is accepted inside an argument-position `impl Trait` on stable Rust
-1.99 (nightly 2026-10-08 accepts it behind the feature
+1.100 (nightly 2026-10-08 accepts it behind the feature
 `anonymous_lifetime_in_impl_trait`; check its current status). The help names
 the lifetime, and the result can then be tied to it
 (`code/examples/ch08_apit.rs`):
@@ -1587,7 +1587,7 @@ are free."** Generic callers see the trait's signature. If the trait's
 - `dyn Trait + 'a` is "some type implementing `Trait` that outlives `'a`". Every
   trait object type has such a bound; a longer one can stand in for a shorter
   one.
-- Default bounds, as rustc 1.99 applies them: the trait's own lifetime bounds
+- Default bounds, as rustc 1.100 applies them: the trait's own lifetime bounds
   first (`'static` if among them, the single bound otherwise, E0227 for several);
   then the containing type's declared bound (`&'a`, `&'a mut`, `Ref<'a, _>`,
   your types with `T: ?Sized + 'a`; E0228 for several); otherwise inferred in

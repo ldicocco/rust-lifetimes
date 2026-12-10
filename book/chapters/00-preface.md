@@ -33,7 +33,7 @@ from the beginning, with programs.
 Every program in this book is a file in the accompanying `code/` directory, a
 Cargo workspace that uses only the standard library, and every listing is
 included from those files when the book is built. The compiler is pinned to
-**Rust 1.99.0** with **edition 2024**.
+**Rust 1.100.0** with **edition 2024**.
 
 The book makes two kinds of claims about programs, and both are checked
 mechanically:
@@ -57,7 +57,7 @@ This matters more for lifetimes than for most topics. The rules have changed ove
 time (non-lexical lifetimes in 2018, new capture rules for `impl Trait` in edition
 2024, new lints and elision fixes in recent releases), and diagnostics improve
 with nearly every release. Much of what you will find online describes an older
-compiler or an older edition. Everything in this book describes Rust 1.99 with
+compiler or an older edition. Everything in this book describes Rust 1.100 with
 edition 2024; when an older edition behaves differently and you are likely to meet
 code written for it, the text says so and shows both.
 
@@ -131,7 +131,7 @@ predict, then check.
 
 This book grew out of an earlier, much shorter field guide on lifetimes, the
 anonymous lifetime and `'static`, written for rustc 1.75 and edition 2021. Its
-material was reviewed against Rust 1.99, corrected where the language or the
+material was reviewed against Rust 1.100, corrected where the language or the
 compiler had moved on, and extended into the chapters that follow.
 
 The book relies on the work of the people who document Rust: *The Rust Programming

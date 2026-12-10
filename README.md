@@ -15,7 +15,7 @@ out with generic associated types, async code, interior mutability, `unsafe` cod
 and API design.
 
 Every program in the book is a file in [`code/`](code/), compiled with a pinned
-**Rust 1.99.0** (edition 2024). Programs that the book says compile are run, and
+**Rust 1.100.0** (edition 2024). Programs that the book says compile are run, and
 their output is compared with the book; programs that the book says are rejected
 are compiled, and their diagnostics are compared, verbatim, with the book.
 
@@ -71,7 +71,7 @@ are compiled, and their diagnostics are compared, verbatim, with the book.
 
 ## Running the code
 
-The toolchain is pinned in `code/rust-toolchain.toml` (Rust 1.99.0 with `rustfmt`
+The toolchain is pinned in `code/rust-toolchain.toml` (Rust 1.100.0 with `rustfmt`
 and `rust-src`); with [rustup](https://rustup.rs) installed, it is downloaded on
 first use. The code uses only the standard library.
 

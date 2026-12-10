@@ -5,7 +5,7 @@ errors with a code, errors without one, lints, and the two run-time panics of
 `RefCell`. For each one it gives what the diagnostic usually means, the typical
 fixes, and where the book explains it, with the file that reproduces it. Every
 file named here is in `code/compile_fail/` (or `code/examples/` for the panics),
-and its `.stderr` snapshot shows the full diagnostic as rustc 1.99 prints it.
+and its `.stderr` snapshot shows the full diagnostic as rustc 1.100 prints it.
 
 Two habits make any of these diagnostics easier to read (Chapter 1):
 
@@ -285,7 +285,7 @@ should borrow from `&self`, use a generic associated type. (Chapters 6 and 10;
 
 ### E0658 — unstable feature
 
-Five unstable features in this book produce E0658 on stable Rust 1.99: closure
+Five unstable features in this book produce E0658 on stable Rust 1.100: closure
 lifetime binders (`for<'a> |x: &'a str| ...`), binders over types (`for<T>`),
 elided lifetimes inside argument-position `impl Trait`, return type notation
 (`T::method(..): Send`) and `#[may_dangle]`. (Chapters 8, 9, 11 and 13;

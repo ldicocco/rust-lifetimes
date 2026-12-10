@@ -22,7 +22,7 @@ result.
 
 - that elision is a fixed, syntactic rewrite of a signature that never looks at
   the body;
-- the three rules as rustc 1.99 implements them, including the precise form of
+- the three rules as rustc 1.100 implements them, including the precise form of
   rule 2 and the `self` rule as extended in Rust 1.81;
 - how to expand any elided signature: functions, methods, function pointers,
   `Fn` sugar, `impl` headers, `static` and `const` items, and associated consts;

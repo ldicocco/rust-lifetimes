@@ -177,7 +177,7 @@ the older name "streaming iterator" for the same idea.)
 > (https://blog.rust-lang.org/2022/10/28/gats-stabilization/), uses the lending
 > iterator as its main example. GATs can also take type parameters
 > (`type Pointer<T>`); this book needs only lifetime parameters. The standard
-> library has no lending iterator trait as of Rust 1.99, so programs that need
+> library has no lending iterator trait as of Rust 1.100, so programs that need
 > one define it, as we do here.
 
 ### Why the compiler insists on `where Self: 'a`

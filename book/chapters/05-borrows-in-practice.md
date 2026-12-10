@@ -840,7 +840,7 @@ println!("  after the block");
 This is **temporary lifetime extension**. It is a *syntactic* rule: it applies
 when the borrow of the temporary appears in an "extending" position of the
 initializer. `code/examples/ch05_lifetime_extension.rs` collects the positions
-that rustc 1.99 extends:
+that rustc 1.100 extends:
 
 ```rust
 let direct = &load("direct"); // operand of `&`
@@ -862,8 +862,8 @@ let wrapped = Some(&load("variant")); // tuple-variant constructor
 ```
 
 Extension goes through the operand of `&`, the fields of struct, tuple and array
-expressions, the tail of a block, the branches of `if` and `match`, and (in rustc
-1.99) the arguments of a tuple-struct or enum-variant constructor such as `Some`.
+expressions, the tail of a block, the branches of `if` and `match`, and (since Rust
+1.89) the arguments of a tuple-struct or enum-variant constructor such as `Some`.
 It does not go through a method call or a function call, because the compiler
 cannot know what the function does with the reference. That is why
 `String::from("config.toml").as_str()` was an error, and why this second function

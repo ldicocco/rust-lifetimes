@@ -9,7 +9,7 @@ lifetime errors they could fix without being able to explain. No knowledge of ty
 theory or compiler internals is assumed. They want to *understand*: what a
 lifetime is, why a rule exists, what a diagnostic means, and which design to choose.
 
-**Versions.** Rust 1.99.0, edition 2024, standard library only. Edition 2021
+**Versions.** Rust 1.100.0, edition 2024, standard library only. Edition 2021
 behavior is shown only where an edition changed the rules (the capture rules of
 `impl Trait`, temporary scopes). Nightly-only features are described as such with
 the date of the nightly that was checked.
@@ -20,7 +20,7 @@ the date of the nightly that was checked.
 
 **Method.** Every statement about what the compiler accepts or rejects is backed
 by a program: an example that compiles (its output is shown) or a program that is
-rejected (its diagnostics are shown, captured from rustc 1.99). Diagnostics are
+rejected (its diagnostics are shown, captured from rustc 1.100). Diagnostics are
 read with the reader, label by label.
 
 **Threads that run through the book.**

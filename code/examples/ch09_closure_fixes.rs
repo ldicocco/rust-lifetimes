@@ -1,5 +1,5 @@
 // harness: run
-//! Three ways to get a closure (or function) whose returned reference is tied to
+//! Four ways to get a closure (or function) whose returned reference is tied to
 //! its argument.
 //!
 //! Run with: `cargo run --example ch09_closure_fixes`
@@ -29,6 +29,9 @@ fn main() {
     let a = hr(|s| s.split(' ').next().unwrap_or(""));
     // 3. Use a fn item: it is generic over the (late-bound) lifetime.
     let b = first_word;
-    println!("{n} {} {}", a(&text), b(&text));
+    // 4. Coerce a closure that captures nothing to a function pointer type. With
+    //    elision, `fn(&str) -> &str` is `for<'a> fn(&'a str) -> &'a str`.
+    let c: fn(&str) -> &str = |s| s.rsplit(' ').next().unwrap_or("");
+    println!("{n} {} {} {}", a(&text), b(&text), c(&text));
     // ANCHOR_END: fixes
 }
